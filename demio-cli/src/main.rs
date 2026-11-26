@@ -336,7 +336,7 @@ fn scaffold(path: &Path) -> Result<()> {
         "project":"Demio",
         "description":"Rehearse browser actions, presenter controls and a native Mac file walkthrough.",
         "workspace":".",
-        "adapter":[".venv/bin/python","-u","shared/web.py"],
+        "adapter":[".venv/bin/python","-B","-u","shared/web.py"],
         "scenarios":scenarios
     });
     fs::write(
@@ -347,8 +347,16 @@ fn scaffold(path: &Path) -> Result<()> {
         ("AGENTS.md", include_str!("../../templates/demo/AGENTS.md")),
         ("README.md", include_str!("../../templates/demo/README.md")),
         (
+            "AUTHORING.md",
+            include_str!("../../templates/demo/AUTHORING.md"),
+        ),
+        (
             "shared/web.py",
             include_str!("../../examples/browser/web.py"),
+        ),
+        (
+            "shared/browser_input.py",
+            include_str!("../../examples/browser/browser_input.py"),
         ),
         (
             "shared/mac_file.py",

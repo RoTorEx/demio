@@ -5,7 +5,7 @@
   "type": "browser",
   "development_tokens": {"input": 701009, "cached_input": 692571, "output": 6332, "basis": "allocated"},
   "workspace": ".",
-  "adapter": [".venv/bin/python", "-u", "web.py"],
+  "adapter": [".venv/bin/python", "-B", "-u", "web.py"],
   "parameters": {"route": "article", "query": "Alan Turing", "section": "Career_and_research", "visible_chrome": true},
   "session_seconds": 7200,
   "intro": "Welcome. We will find Alan Turing and jump from his article's contents to his career and research.",

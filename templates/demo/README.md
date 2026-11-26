@@ -4,6 +4,9 @@ This folder owns one demo. demo.json defines its shared identity, environment,
 adapter, parameters and scenario list. Each scenarios/<variant>/scenario.json
 owns a route, introduction, ordered steps, narration and parameter overrides.
 
+For a new route, open [AUTHORING.md](AUTHORING.md). It shows the group and
+scenario template, names the reference files and lists the live checks.
+
 ## Recommended rehearsals
 
 | Scenario | What to check |

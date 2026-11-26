@@ -92,8 +92,9 @@ demio list
 demio
 ```
 
-Init scaffolds browser and native Mac rehearsals, shared components and local
-agent instructions. Read those instructions and agree the real demo brief
+Init scaffolds browser and native Mac rehearsals, shared components, an
+`AUTHORING.md` guide and local agent instructions. Read the generated guide
+for the manifest template, example paths and live checks. Agree the real demo brief
 before adapting it. Registration accepts demo.json (all declared scenarios) or a
 single scenario JSON. Run and doctor use a stable **scenario ID** printed by list.
 Legacy standalone manifests remain supported.
