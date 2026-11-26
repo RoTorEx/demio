@@ -62,7 +62,11 @@ folder remains openable in Finder. These actions never execute the adapter.
 
 `demio init ~/.toolbelt/demio/demos/my-demo` creates the whole structure, with
 five live browser rehearsals, a Mac file walkthrough, and their shared adapters.
-Give the agent the demo folder with its AGENTS.md and README.md.
+Give the agent the demo folder with its AGENTS.md and README.md. The generated
+[AUTHORING.md](../templates/demo/AUTHORING.md) maps example files to the actions
+they demonstrate and includes a copyable manifest template and live checks.
+Reuse `shared/browser_input.py` for paced browser input when writing a new
+site adapter. The route adapter owns selectors, site data and result checks.
 AGENTS.md requires it to explain terminology and controls, discuss the
 audience, intended result, variants, environment, data, allowed writes/budgets,
 language and recording needs, then propose a concrete brief and agree unresolved

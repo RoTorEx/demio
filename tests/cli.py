@@ -300,6 +300,22 @@ for line in sys.stdin:
     cli('init',str(root/'example'));cli('validate',str(root/'example/demo.json'))
     example=json.loads((root/'example/scenarios/navigation/scenario.json').read_text());assert example['created_at'] and example['demo']=='../../demo.json' and example['description']
     assert (root/'example/AGENTS.md').is_file() and (root/'example/README.md').is_file()
+    assert (root/'example/shared/browser_input.py').is_file()
+    assert '[AUTHORING.md](AUTHORING.md)' in (root/'example/README.md').read_text()
+    guide = (root/'example/AUTHORING.md').read_text()
+    for row in guide.splitlines():
+        if row.startswith('|'):
+            for reference in row.split('`')[1::2]:
+                assert (root/'example'/reference).is_file(), reference
+    subprocess.run([sys.executable, '-B', '-c', 'import web'],
+                   cwd=root/'example/shared', check=True, timeout=15)
+    group_example, scenario_example = [part.split('```', 1)[0] for part in guide.split('```json\n')[1:]]
+    example_root = root/'documented demo'
+    example_scenario = example_root/json.loads(group_example)['scenarios'][0]
+    example_scenario.parent.mkdir(parents=True)
+    (example_root/'demo.json').write_text(group_example)
+    example_scenario.write_text(scenario_example)
+    cli('validate', str(example_root/'demo.json'))
     cli('register',str(root/'example/demo.json'))
     definition = json.loads((root/'example/demo.json').read_text())
     assert {path.split('/')[1] for path in definition['scenarios']} == {

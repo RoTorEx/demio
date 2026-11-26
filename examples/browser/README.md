@@ -3,8 +3,10 @@
 Use the [generated rehearsals](../../README.md#rehearsals) to browse
 Grace Hopper's article, follow Katherine Johnson into Hidden Figures or Ada
 Lovelace into Wikidata, jump to a section in Alan Turing's article, and wait for
-an IANA download. Each scenario JSON owns its cue and ordered
-steps. `web.py` owns the shared Chrome actions and visible checks.
+an IANA download. Each scenario JSON owns its cue and ordered steps. `web.py`
+owns each site's route and result checks. `browser_input.py` owns the shared
+Chrome focus checks, paced typing and mouse actions. Keep both files beside
+the standalone scenario's adapter.
 
 `demio init` includes the Alan Turing route. The same route is available in
 standalone `channel.json`, which uses the stable ID `browser-demo`. It starts

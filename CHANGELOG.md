@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Include a local authoring guide in `demio init` with a manifest template,
+  reference paths and acceptance checks for visible actions.
+- Include a reusable Chrome input module for new browser routes.
+
 ## [0.2.2] - 2026-11-26
 
 - Restore the original selector palette with dark text on the Calm selection.

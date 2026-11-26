@@ -85,6 +85,9 @@ scrolling, following a link and waiting for navigation, table-of-contents
 navigation, and working across two tabs. The IANA rehearsal waits for a real
 archive download. Closing a rehearsal clicks the close buttons of its tabs.
 Back after Close previews the cue without opening another window.
+The generated `AUTHORING.md` maps demo actions to the reference files. The
+shared browser input module owns motion, typing and Chrome focus checks.
+Site adapters own route state, selectors and visible-result verification.
 
 The demonstrations ease the pointer over frames spaced 26 ms apart and type
 characters at 90 ms intervals. These timings give the audience time to follow
