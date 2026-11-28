@@ -158,6 +158,23 @@ fn journal(channel: &Channel, position: &Position, status: &str) {
     );
 }
 
+fn journal_error(channel: &Channel, index: Option<usize>, status: &str, detail: &str) {
+    let step_id = index.and_then(|i| channel.steps.get(i).map(|step| step.id.as_str()));
+    crate::usage::scenario_error(
+        &channel.id,
+        index.map_or(0, |i| i + 1),
+        step_id,
+        status,
+        detail,
+    );
+}
+
+fn checked_start<T>(channel: &Channel, result: Result<T>) -> Result<T> {
+    result.inspect_err(|error| {
+        journal_error(channel, None, "Preparation failed", &format!("{error:#}"));
+    })
+}
+
 fn terminal_text(name: &str, display: &Display) -> String {
     let wait = if display.wait.is_empty() {
         String::new()
@@ -207,11 +224,22 @@ fn paint(text: &str, theme: &str) -> Result<()> {
     Ok(())
 }
 pub fn doctor(channel: &Channel, manifest: &Path, cancelled: &AtomicBool) -> Result<()> {
-    let scratch = Scratch::new()?;
-    let worker = Worker::start(channel, manifest, &scratch.0, Controls::Automatic)?;
-    worker.send("check", None, 30)?;
-    let result = worker.wait(cancelled, None);
-    worker.cleanup(None);
+    let result = (|| {
+        let scratch = Scratch::new()?;
+        let worker = Worker::start(channel, manifest, &scratch.0, Controls::Automatic)?;
+        worker.send("check", None, 30)?;
+        let result = worker.wait(cancelled, None);
+        worker.cleanup(None);
+        result
+    })()
+    .inspect_err(|error| {
+        journal_error(
+            channel,
+            None,
+            "Readiness check failed",
+            &format!("{error:#}"),
+        )
+    });
     result?;
     println!("Ready: {} [{}]", channel.name, channel.id);
     Ok(())
@@ -559,13 +587,18 @@ impl Presenter {
             };
         match worker.send(operation, Some(&step.id), timeout) {
             Ok(()) => self.route_check = Some(RouteCheck { index, intent }),
-            Err(error) => self.blocked(Some(index), "Outcome unknown", error.to_string()),
+            Err(error) => self.blocked(channel, Some(index), "Outcome unknown", error.to_string()),
         }
     }
 
-    fn route_changed(&mut self, error: anyhow::Error) {
+    fn route_changed(&mut self, channel: &Channel, index: usize, error: anyhow::Error) {
         let review = self.route_review();
-        self.change(Phase::RouteChanged { review }, error.to_string());
+        self.failure(
+            channel,
+            Some(index),
+            Phase::RouteChanged { review },
+            error.to_string(),
+        );
     }
 
     fn finish_route_check(
@@ -584,9 +617,10 @@ impl Presenter {
                 RouteIntent::Preview(index) => self.step(channel, Some(worker), index, false),
             },
             Err(error) if error.is::<RouteChanged>() || error.is::<Rejected>() => {
-                self.route_changed(error);
+                self.route_changed(channel, check.index, error);
             }
             Err(error) => self.blocked(
+                channel,
                 Some(check.index),
                 "Outcome unknown",
                 format!("Could not verify the route. {error:#}\nStop and inspect the application."),
@@ -594,8 +628,30 @@ impl Presenter {
         }
     }
 
-    fn blocked(&mut self, index: Option<usize>, status: &'static str, detail: impl Into<String>) {
-        self.change(Phase::Blocked { index, status }, detail);
+    fn failure(
+        &mut self,
+        channel: &Channel,
+        index: Option<usize>,
+        phase: Phase,
+        detail: impl Into<String>,
+    ) {
+        self.change(phase, detail);
+        journal_error(
+            channel,
+            index,
+            self.status(channel.steps.len()),
+            &self.detail,
+        );
+    }
+
+    fn blocked(
+        &mut self,
+        channel: &Channel,
+        index: Option<usize>,
+        status: &'static str,
+        detail: impl Into<String>,
+    ) {
+        self.failure(channel, index, Phase::Blocked { index, status }, detail);
     }
 
     fn may_have_pending_operation(&self) -> bool {
@@ -629,7 +685,7 @@ impl Presenter {
             .and_then(|worker| worker.send(operation, Some(&step.id), step.timeout_seconds));
         match result {
             Ok(()) => self.change(Phase::Working(Work::Step { index, execute }), detail),
-            Err(error) => self.blocked(Some(index), "Outcome unknown", error.to_string()),
+            Err(error) => self.blocked(channel, Some(index), "Outcome unknown", error.to_string()),
         }
     }
 
@@ -643,6 +699,14 @@ impl Presenter {
         let total = channel.steps.len();
         match (work, result) {
             (Work::Prepare, result) if self.dry => {
+                if let Err(error) = &result {
+                    journal_error(
+                        channel,
+                        None,
+                        "Rehearsal unavailable",
+                        &format!("{error:#}"),
+                    );
+                }
                 self.rehearsal_windows = result.is_ok();
                 self.step(channel, Some(worker), 0, true);
             }
@@ -658,13 +722,18 @@ impl Presenter {
                 self.prepare_forward(channel, worker);
             }
             (Work::Prepare, Err(error)) => {
-                self.blocked(None, "Preparation failed", format!("{error:#}"));
+                self.blocked(channel, None, "Preparation failed", format!("{error:#}"));
                 journal(channel, &self.position, "PreparationError");
             }
             (Work::Step { index, execute }, Err(error)) if self.dry => {
                 self.position.finish(index, execute);
                 self.rehearsal_windows = error.is::<Rejected>();
-                self.change(Phase::Ready, format!("Window not opened. {error:#}"));
+                self.failure(
+                    channel,
+                    Some(index),
+                    Phase::Ready,
+                    format!("Window not opened. {error:#}"),
+                );
             }
             (
                 Work::Step {
@@ -696,11 +765,18 @@ impl Presenter {
                 }
                 self.prepare_forward(channel, worker);
             }
-            (Work::Step { .. }, Err(error)) if self.guarded && error.is::<RouteChanged>() => {
+            (Work::Step { index, .. }, Err(error))
+                if self.guarded && error.is::<RouteChanged>() =>
+            {
                 if self.guarded_step(total).is_some() {
-                    self.route_changed(error);
+                    self.route_changed(channel, index, error);
                 } else {
-                    self.change(Phase::Ready, format!("{error:#}\nTry the preview again."));
+                    self.failure(
+                        channel,
+                        Some(index),
+                        Phase::Ready,
+                        format!("{error:#}\nTry the preview again."),
+                    );
                 }
             }
             (
@@ -710,7 +786,9 @@ impl Presenter {
                 },
                 Err(error),
             ) if error.is::<Rejected>() => {
-                self.change(
+                self.failure(
+                    channel,
+                    Some(index),
                     Phase::Confirm {
                         index,
                         recovery: true,
@@ -728,6 +806,7 @@ impl Presenter {
                     "Outcome unknown"
                 };
                 self.blocked(
+                    channel,
                     Some(index),
                     status,
                     format!("{error:#}\nStop and inspect the application."),
@@ -802,11 +881,17 @@ fn auto_run(
     cancelled: &AtomicBool,
     operation: crate::usage::Operation,
 ) -> Result<()> {
-    if channel.steps.iter().any(|step| step.confirm) {
-        bail!("This scenario requires presenter confirmation. Run it interactively.");
-    }
-    let scratch = Scratch::new()?;
-    let worker = Worker::start(channel, manifest, &scratch.0, Controls::Automatic)?;
+    let (_scratch, worker) = checked_start(
+        channel,
+        (|| {
+            if channel.steps.iter().any(|step| step.confirm) {
+                bail!("This scenario requires presenter confirmation. Run it interactively.");
+            }
+            let scratch = Scratch::new()?;
+            let worker = Worker::start(channel, manifest, &scratch.0, Controls::Automatic)?;
+            Ok((scratch, worker))
+        })(),
+    )?;
     let mut position = Position::default();
     let mut prepared = false;
     let mut deadline = None;
@@ -854,6 +939,14 @@ fn auto_run(
     } else {
         ("Error", "error")
     };
+    if let ("error", Err(error)) = (outcome, &result) {
+        journal_error(
+            channel,
+            prepared.then_some(position.completed),
+            status,
+            &format!("{error:#}"),
+        );
+    }
     journal(channel, &position, status);
     report_run(
         operation,
@@ -883,7 +976,12 @@ pub fn run(
     let total = channel.steps.len();
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         if !dry {
-            bail!("Interactive run requires a terminal; use --auto for an explicit scripted run");
+            return checked_start(
+                &channel,
+                Err(anyhow::anyhow!(
+                    "Interactive run requires a terminal; use --auto for an explicit scripted run"
+                )),
+            );
         }
         print_script(&channel, &terminal_name);
         report_run(
@@ -897,19 +995,25 @@ pub fn run(
         return Ok(());
     }
 
-    let scratch = Scratch::new()?;
+    let scratch = checked_start(&channel, Scratch::new())?;
     let panel_path = scratch.0.join("panel.json");
     let mut presenter = Presenter::new(dry);
     let initial = presenter.display(&channel);
-    atomic_write(&panel_path, &serde_json::to_vec(&initial)?)?;
     let (input_tx, input_rx) = mpsc::channel();
-    let panel = if no_overlay {
-        None
-    } else {
-        Some(overlay(&scratch.0, input_tx)?)
-    };
-    let screen = Screen::enter()?;
-    paint(&terminal_text(&terminal_name, &initial), theme)?;
+    let (panel, screen) = checked_start(
+        &channel,
+        (|| {
+            atomic_write(&panel_path, &serde_json::to_vec(&initial)?)?;
+            let panel = if no_overlay {
+                None
+            } else {
+                Some(overlay(&scratch.0, input_tx)?)
+            };
+            let screen = Screen::enter()?;
+            paint(&terminal_text(&terminal_name, &initial), theme)?;
+            Ok((panel, screen))
+        })(),
+    )?;
     let mut worker: Option<Worker> = None;
     let mut drawn_generation = presenter.generation;
     let mut progress_changed = false;
@@ -940,6 +1044,7 @@ pub fn run(
             let in_flight = presenter.may_have_pending_operation();
             presenter.deadline = None;
             presenter.blocked(
+                &channel,
                 presenter.index(),
                 "Session expired",
                 SessionExpired.to_string(),
@@ -974,9 +1079,22 @@ pub fn run(
                             worker = Some(started);
                             presenter.change(Phase::Working(Work::Prepare), "Preparing scenario…");
                         }
-                        Err(_) if dry => presenter.step(&channel, None, 0, true),
+                        Err(error) if dry => {
+                            journal_error(
+                                &channel,
+                                None,
+                                "Rehearsal unavailable",
+                                &format!("{error:#}"),
+                            );
+                            presenter.step(&channel, None, 0, true);
+                        }
                         Err(error) => {
-                            presenter.blocked(None, "Preparation failed", format!("{error:#}"));
+                            presenter.blocked(
+                                &channel,
+                                None,
+                                "Preparation failed",
+                                format!("{error:#}"),
+                            );
                             journal(&channel, &presenter.position, "PreparationError");
                         }
                     }

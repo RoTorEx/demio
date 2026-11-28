@@ -21,6 +21,25 @@ not change the action's result. Never treat an incomplete run as a successful
 operation or infer zero usage from missing logging coverage. Duration measures
 elapsed work, not time saved.
 
+## Presenter errors
+
+`logs/errors.jsonl` records preparation, route, step, timeout and readiness
+failures. Each entry has a timestamp, run ID, scenario ID, failing step number
+and ID, status, and the error detail. Step zero means the failure occurred
+before a step ran. The failing step can differ from the step the presenter
+continues to display while offering Check route.
+
+```sh
+tail -n 30 "${DEMIO_HOME:-$HOME/.toolbelt/demio}/logs/errors.jsonl"
+```
+
+The journal starts on the first error. It is private to the local account and
+rotates to `errors.previous.jsonl` under the same size and age limits. Error
+details are capped at 720 characters and recognizable credential-bearing
+messages are suppressed. The journal records the failure message only.
+Normal status updates, transcript, adapter stderr and application content stay
+out of it. Use the shared run ID to find related commands in `demio.jsonl`.
+
 Product logs are distinct from business state, cost ledgers and recovery evidence.
 Never apply this retention policy to source files, recordings, queues, retry state,
 calendar state, Hop ranking history or financial usage records. Existing legacy

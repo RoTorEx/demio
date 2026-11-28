@@ -28,6 +28,10 @@ for line in sys.stdin:
  r=json.loads(line)
  with Path("actions.log").open("a") as stream: stream.write(r["op"]+":"+str(r["step"])+"\\n")
  if r["op"]=="run" and r["step"]=="fail": print(json.dumps({"id":r["id"],"event":"done","ok":False,"error":"intentional failure"}),flush=True)
+ elif r["op"]=="prepare" and parameters.get("route_error"):
+  print(json.dumps({"id":r["id"],"event":"done","ok":True,"verify_route":True}),flush=True)
+ elif r["op"]=="verify" and parameters.get("route_error"):
+  print(json.dumps({"id":r["id"],"event":"done","ok":False,"route_changed":True,"error":"Return to the owned test tab."}),flush=True)
  elif r["op"]=="run" and r["step"]=="timeout":
   time.sleep(3)
   print(json.dumps({"id":r["id"],"event":"done","ok":True}),flush=True)
@@ -281,8 +285,35 @@ for line in sys.stdin:
         result=cli('run',failure,'--auto',ok=False)
         assert 'run:never' not in (root/'actions.log').read_text()
         assert not list((root/'runtime').iterdir()), 'Owned session scratch leaked'
+    guarded=manifest('guarded',['open-tab'])
+    data=json.loads(guarded.read_text());data['parameters']={'route_error':True};guarded.write_text(json.dumps(data))
+    cli('register',str(guarded))
+    master, slave=pty.openpty()
+    interactive=subprocess.Popen([binary,'run','guarded','--no-overlay'],stdin=slave,stdout=slave,stderr=slave,env=env)
+    os.close(slave)
+    try:
+        wait_text('Start scenario prepares the demo.')
+        os.write(master,b's')
+        wait_text('Return to the owned test tab.')
+        os.write(master,b'q')
+        assert interactive.wait(timeout=5)==0
+    finally:
+        if interactive.poll() is None: interactive.kill();interactive.wait()
+        os.close(master)
+    diagnostic_text=(root/'product/logs/errors.jsonl').read_text()
+    diagnostics=list(map(json.loads,diagnostic_text.splitlines()))
+    assert 'Read this' not in diagnostic_text
+    guard_errors=[e for e in diagnostics if e['scenario_id']=='guarded']
+    assert len(guard_errors)==1
+    assert guard_errors[0]['status']=='Route changed' and guard_errors[0]['step_id']=='open-tab'
+    assert guard_errors[0]['step']==1 and guard_errors[0]['detail']=='Return to the owned test tab.'
+    assert any(e['scenario_id']=='fail' and e['step_id']=='fail' and e['detail']=='intentional failure'
+               for e in diagnostics)
+    assert any(e['scenario_id']=='timed' and e['step_id']=='timeout' and e['status']=='Outcome unknown'
+               and 'timed out' in e['detail'] for e in diagnostics)
     # Diagnostics rotate without carrying narration; OS temporary files clean up.
     logfile=root/'product/logs/demio.jsonl'
+    assert 'intentional failure' not in logfile.read_text()
     events=list(map(json.loads,logfile.read_text().splitlines()))
     assert any(e.get('action')=='navigation' and e['fields'].get('stage')=='start' for e in events)
     assert any(e.get('action')=='scenario_progress' and e['fields'].get('scenario_id')=='timed'

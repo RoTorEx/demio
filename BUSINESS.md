@@ -33,7 +33,10 @@ Session transport and owned browser files are temporary and deleted on exit;
 there is no persistent resume state, sessions directory or routine backup store.
 logs/demio.jsonl retains only timestamps, process/scenario identity, position and
 status, excluding adapter payloads, parameters and narration. Rotation at 1 MiB
-keeps one prior file to bound disk usage during repeated rehearsals. Installer
+keeps one prior file to bound disk usage during repeated rehearsals. The separate
+private `logs/errors.jsonl` records the failure detail together with its scenario,
+step and run identity so a presenter can recover the error after closing the
+panel. It uses the same rotation. Installer
 checks cover repeat replacement, migration from version symlinks, rejection of
 corrupt archives and preservation of config/demo/log files. CLI checks exercise
 isolated home paths and diagnostic records. Project adapters own their separate
