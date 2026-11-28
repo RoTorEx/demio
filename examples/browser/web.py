@@ -214,18 +214,26 @@ class Walkthrough:
     def result_link(self):
         return self.page.locator(f'a[href="{self.article}"]:visible').first
 
-    def search(self, replace=False):
+    def search(self, replace=False, *, report=None):
         from playwright.sync_api import expect
 
+        units = len(self.query) + 2
+        if report:
+            report(0)
         field = self.page.locator("#searchInput")
         self.input.click(self.page, field)
         if replace:
             field.press("Meta+A" if sys.platform == "darwin" else "Control+A")
             field.press("Backspace")
-        self.input.type_text(field, self.query)
+        if report:
+            report(100 // units)
+        on_char = (lambda count: report((count + 1) * 100 // units)) if report else None
+        self.input.type_text(field, self.query, on_char=on_char)
         expect(field).to_have_value(self.query)
         self.result_link().wait_for(state="visible")
         self.page.wait_for_timeout(650)
+        if report:
+            report(100)
 
     def open_article(self):
         self.input.click(self.page, self.result_link())
@@ -372,7 +380,10 @@ class Walkthrough:
         if step == "open-site":
             self.open_site(show_input=True)
         elif step == "search":
-            self.search()
+            self.search(report=lambda percent: respond(
+                request, "status", detail="Typing and checking the Wikipedia search.",
+                progress_percent=percent,
+            ))
         elif step == "open-article":
             self.open_article()
         elif step == "close":

@@ -46,8 +46,17 @@ fn main() {
         }
     };
     if let Err(error) = result {
-        eprintln!("Error: {error:#}");
+        stderr_message(&format!("Error: {error:#}"));
         std::process::exit(1);
+    }
+}
+
+pub(crate) fn stderr_message(message: &str) {
+    if io::stderr().is_terminal() {
+        let text = message.replace("\r\n", "\n").replace('\n', "\r\n");
+        eprint!("\r{text}\r\n");
+    } else {
+        eprintln!("{message}");
     }
 }
 fn argument<'a>(args: &'a [String], index: usize, usage: &str) -> Result<&'a str> {

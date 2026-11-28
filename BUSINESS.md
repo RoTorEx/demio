@@ -194,7 +194,9 @@ Global F7/F9 are available while the helper is alive; there is no hide toggle.
 
 Next executes the next uncompleted step once. Back and forward navigation
 through completed steps invoke read-only preview. The adapter can report
-progress and waiting detail. Next is blocked while the adapter is working or
+progress and waiting detail. A measured percentage belongs to the active step.
+The panel shows it while that step is Working and clears it at the next operation.
+Next is blocked while the adapter is working or
 waiting. Confirm completion accepts an explicitly gated step, or a reported
 failure after the presenter has verified completion manually. The presenter then
 advances with a separate Next. Timeout, lost transport and invalid replies lock

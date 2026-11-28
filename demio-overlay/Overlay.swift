@@ -8,6 +8,7 @@ func send(_ command: String) { print(command); fflush(stdout) }
 
 struct PresenterFrame: Decodable {
     let status: String
+    let progressPercent: Int?
     let channel: String
     let scenarioID: String
     let step: String
@@ -24,6 +25,7 @@ struct PresenterFrame: Decodable {
         case status, channel, step, title, say, wait, detail, generation, primary, reviewing
         case scenarioID = "scenario_id"
         case canPrevious = "can_previous"
+        case progressPercent = "progress_percent"
     }
 
     var heading: String { "\(channel) (\(scenarioID))" }
@@ -34,6 +36,7 @@ struct PresenterFrame: Decodable {
         switch status {
         case "Introduction": "Ready to start"
         case "Route changed": "Off route"
+        case "Working": progressPercent.map { "Working (\($0)%)" } ?? status
         default: status
         }
     }
@@ -578,7 +581,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPop
         let retainedFrame = notes.frame
         let stateSize = stateButton.frame.size
         let states: [(String, String?, Bool)] = [
-            ("Introduction", "start", false), ("Preparing", nil, false), ("Waiting", nil, false),
+            ("Introduction", "start", false), ("Preparing", nil, false),
+            ("Working", nil, false), ("Working", nil, false), ("Waiting", nil, false),
             ("Awaiting confirmation", "confirm", false), ("Step failed", "confirm", false),
             ("Outcome unknown", nil, false), ("Checking route", nil, false),
             ("Route changed", "restore", false), ("Restoring route", nil, false),
@@ -589,6 +593,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPop
                 "title": "Updated step", "say": "Updated narration stays with the controls.",
                 "detail": "Current step detail", "wait": "", "generation": index + 1, "can_previous": canGoBack]
             if let command { state["primary"] = command }
+            var progressLabel: String?
+            if status == "Working" {
+                let percent = index == 2 ? 40 : 65
+                state["progress_percent"] = percent
+                progressLabel = "Working (\(percent)%)"
+            } else if status == "Waiting" {
+                state["progress_percent"] = 65
+                progressLabel = "Waiting"
+            }
             guard let data = try? JSONSerialization.data(withJSONObject: state) else { exit(13) }
             do { try data.write(to: session.appendingPathComponent("panel.json")) } catch { exit(13) }
             refresh()
@@ -599,7 +612,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPop
                   stateButton.frame.size == stateSize, buttons.allSatisfy({ !$0.isHidden }),
                   next.isEnabled == (command == "next"), stop.isEnabled,
                   cue.string.contains("Updated narration") == !offRoute, cue.string.contains("Current step detail"),
-                  let frame, self.status.stringValue == "Status: \(frame.statusLabel)",
+                  let frame, self.status.stringValue == "Status: \(progressLabel ?? frame.statusLabel)",
                   self.status.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor,
                   self.status.attributedStringValue.attribute(.foregroundColor, at: "Status: ".utf16.count, effectiveRange: nil) as? NSColor == frame.statusColor,
                   attributes(at: "Info")?[.foregroundColor] as? NSColor == .labelColor,
@@ -674,7 +687,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPop
             step.stringValue = state.stepHeading
             step.toolTip = state.stepHeading
         }
-        if previous?.status != state.status {
+        if previous?.statusLabel != state.statusLabel {
             let line = NSMutableAttributedString(string: "Status: ", attributes: [
                 .font: statusFont, .foregroundColor: NSColor.labelColor,
             ])

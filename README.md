@@ -133,7 +133,8 @@ data. Once preparation succeeds the presenter shows the distinct first step.
 **Forward** starts that step. **Back**, **Start** and **Forward** stay on the
 first row. The fixed-size state button stays beside **Stop** on the second row.
 The scenario name and a muted ID appear above **Step: Introduction (0 of 6)**
-and the separate **Status:** line.
+and the separate **Status:** line. A step that reports measured progress shows
+its percentage as **Working (40%)** while it runs.
 **Info** and **Transcript** wrap and scroll between two horizontal rules as
 the window resizes. Wait tips and confirmation use yellow.
 The panel opens with a 360 × 288 pt content area and 12 pt body text by
@@ -158,7 +159,8 @@ F9 advances and F7 previews the previous completed step. Depending on your
 keyboard settings, use Fn+F9 / Fn+F7. In the terminal, s starts preparation,
 c confirms completion when offered, and q / Ctrl+C stops the session.
 **Stop** on the panel also ends the session. `--no-overlay` provides terminal
-controls for adapters that can run while the terminal has focus.
+controls for adapters that can run while the terminal has focus. Stop restores
+the shell and writes a one-line run summary.
 
 Back and forward through completed steps show read-only previews. During
 preparation and waits, **Stop** is the available scenario action. **Confirm
