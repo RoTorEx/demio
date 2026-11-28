@@ -70,6 +70,9 @@ release:
 release-push:
 	sh scripts/release-push.sh
 
-.PHONY: smoke-ui
+.PHONY: smoke-ui smoke-terminal
 smoke-ui: build
 	python3 tests/native.py "$(CARGO_TARGET_DIR)/release/demio-overlay"
+
+smoke-terminal: build
+	python3 tests/terminal_native.py "$(CARGO_TARGET_DIR)/release/demio"

@@ -283,6 +283,10 @@ for line in sys.stdin:
         assert not list((root/'runtime').iterdir()), 'Owned session scratch leaked'
     # Diagnostics rotate without carrying narration; OS temporary files clean up.
     logfile=root/'product/logs/demio.jsonl'
+    events=list(map(json.loads,logfile.read_text().splitlines()))
+    assert any(e.get('action')=='navigation' and e['fields'].get('stage')=='start' for e in events)
+    assert any(e.get('action')=='scenario_progress' and e['fields'].get('scenario_id')=='timed'
+               and e['fields'].get('status')=='Outcome_unknown' for e in events)
     logfile.write_text('{"old":true}\n'*90000)
     temporary=root/'os-temp';temporary.mkdir()
     default_runtime=dict(env,TMPDIR=str(temporary));default_runtime.pop('DEMIO_RUNTIME_DIR',None)

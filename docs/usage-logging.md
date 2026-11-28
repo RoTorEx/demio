@@ -1,8 +1,9 @@
 # Local usage evidence
 
 The product records meaningful attempts and outcomes for local product analysis
-and troubleshooting. A launch or a successful command is not automatically a
-successful business outcome. Coverage: scenario progress, completed/total steps, run duration and completed/canceled/error outcomes.
+and troubleshooting. It records presenter commands such as Start, Forward and
+Stop, scenario progress, completed and total steps, run duration, and the
+outcome. In-app clicks and pointer coordinates are outside the product log.
 
 Default destination: `logs/demio.jsonl` under the product home. Existing home/config/event
 root overrides still determine the destination. No remote collector is used.

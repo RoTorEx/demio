@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Bind Terminal rehearsals to the new window and TTY. Read its visible screen
+  through the explicit Apple Events property.
+- Use Chrome's native tab selection to verify multi-tab browser routes.
+- Preserve presenter commands and scenario failure categories in local logs.
 - Include a local authoring guide in `demio init` with a manifest template,
   reference paths and acceptance checks for visible actions.
 - Include a reusable Chrome input module for new browser routes.
