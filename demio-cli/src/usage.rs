@@ -1,4 +1,4 @@
-//! Local, bounded product events. Never pass content, paths, argv or raw errors.
+//! Local, bounded product events and a separate presenter error journal.
 use fs2::FileExt;
 use serde_json::{Value, json};
 use std::{
@@ -19,6 +19,7 @@ const RECORD_BYTES: usize = 4096;
 static LOGGER: OnceLock<Logger> = OnceLock::new();
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 static WARNED: AtomicBool = AtomicBool::new(false);
+static DIAGNOSTICS_WARNED: AtomicBool = AtomicBool::new(false);
 struct Logger {
     path: PathBuf,
     app: &'static str,
@@ -107,25 +108,101 @@ fn emit(
     let timestamp = chrono::DateTime::<chrono::Utc>::from(now)
         .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let record = json!({"schema_version":1,"timestamp":timestamp,"epoch_seconds":seconds(),"app":logger.app,"app_version":env!("CARGO_PKG_VERSION"),"run_id":logger.run,"operation_id":operation,"action":action,"result":result,"duration_ms":duration,"fields":safe_fields(fields)});
-    let write = serde_json::to_vec(&record)
-        .map_err(io::Error::other)
-        .and_then(|mut line| {
-            line.push(b'\n');
-            append(
-                &logger.path,
-                &line,
-                seconds(),
-                SEGMENT_BYTES,
-                SEGMENTS,
-                RETENTION_SECONDS,
-            )
-        });
-    if write.is_err() && !WARNED.swap(true, Ordering::Relaxed) {
+    if write_record(&logger.path, &record).is_err() && !WARNED.swap(true, Ordering::Relaxed) {
         eprintln!(
             "{}: usage logging unavailable; the operation continues",
             logger.app
         );
     }
+}
+
+/// Store only the message that the presenter or the CLI reports, in a private
+/// file apart from the content-free usage stream.
+pub fn scenario_error(
+    scenario: &str,
+    step: usize,
+    step_id: Option<&str>,
+    status: &str,
+    detail: &str,
+) {
+    let Some(logger) = LOGGER.get() else { return };
+    let (detail, truncated) = diagnostic_text(detail);
+    let timestamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let record = json!({
+        "schema_version": 1, "timestamp": timestamp, "epoch_seconds": seconds(),
+        "app_version": env!("CARGO_PKG_VERSION"), "run_id": logger.run,
+        "scenario_id": token(scenario).then_some(scenario), "step": step,
+        "step_id": step_id.filter(|id| token(id)), "status": status,
+        "detail": detail, "truncated": truncated,
+    });
+    if write_record(&logger.path.with_file_name("errors.jsonl"), &record).is_err()
+        && !DIAGNOSTICS_WARNED.swap(true, Ordering::Relaxed)
+    {
+        eprintln!(
+            "{}: error journal unavailable; the operation continues",
+            logger.app
+        );
+    }
+}
+
+fn diagnostic_text(detail: &str) -> (String, bool) {
+    // Each Rust char may need four UTF-8 bytes, or two JSON bytes when escaped
+    // below. Leave room in the bounded record for the event metadata.
+    let mut chars = detail.chars().filter(|c| !c.is_control() || *c == '\n');
+    let message: String = chars.by_ref().take(720).collect();
+    let lowered = message.to_ascii_lowercase();
+    let credential_markers = [
+        "bearer ",
+        "authorization:",
+        "password:",
+        "password=",
+        "\"password\"",
+        "passwd=",
+        "api_key",
+        "api-key",
+        "api key:",
+        "access_token",
+        "refresh_token",
+        "token=",
+        "secret=",
+        "client_secret",
+        "private key-----",
+        "github_pat_",
+        "ghp_",
+        "gho_",
+        "ghs_",
+        "xoxb-",
+        "sk-proj-",
+        "sk-ant-",
+    ];
+    if credential_markers
+        .iter()
+        .any(|marker| lowered.contains(marker))
+        || lowered.split_whitespace().any(|word| {
+            word.split_once("://").is_some_and(|(_, url)| {
+                url.split('/').next().is_some_and(|host| host.contains('@'))
+            })
+        })
+    {
+        return (
+            "[Message hidden because it may contain credentials.]".into(),
+            false,
+        );
+    }
+    (message, chars.next().is_some())
+}
+
+fn write_record(path: &Path, record: &Value) -> io::Result<()> {
+    let mut line = serde_json::to_vec(record).map_err(io::Error::other)?;
+    line.push(b'\n');
+    append(
+        path,
+        &line,
+        seconds(),
+        SEGMENT_BYTES,
+        SEGMENTS,
+        RETENTION_SECONDS,
+    )
 }
 
 pub struct Operation {
@@ -211,8 +288,13 @@ fn private_open(path: &Path, truncate: bool) -> io::Result<File> {
     Ok(file)
 }
 fn segment(path: &Path, index: usize) -> PathBuf {
-    if index == 1 && path.file_name().is_some_and(|n| n == "demio.jsonl") {
-        path.with_file_name("demio.previous.jsonl")
+    let previous = match path.file_name().and_then(|name| name.to_str()) {
+        Some("demio.jsonl") => Some("demio.previous.jsonl"),
+        Some("errors.jsonl") => Some("errors.previous.jsonl"),
+        _ => None,
+    };
+    if let (1, Some(name)) = (index, previous) {
+        path.with_file_name(name)
     } else if index == 0 {
         path.to_owned()
     } else {
@@ -327,6 +409,23 @@ fn append(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn error_detail_keeps_visible_text_with_a_bounded_credential_filter() {
+        let detail = "Can’t read the Terminal tab. (-1700)\nReturn to the rehearsal.";
+        assert_eq!(diagnostic_text(detail), (detail.into(), false));
+        for text in [
+            "Unexpected Authorization: Bearer example-value",
+            "http://person:example-value@example.test/",
+            "\"password\": \"example-value\"",
+        ] {
+            assert!(!diagnostic_text(text).0.contains("example-value"));
+        }
+        let long = "🛑".repeat(1024);
+        let (message, truncated) = diagnostic_text(&long);
+        assert!(truncated);
+        assert_eq!(message, "🛑".repeat(720));
+    }
+
     fn scratch() -> PathBuf {
         let p = std::env::temp_dir().join(format!(
             "usage-test-{}-{}-{}",

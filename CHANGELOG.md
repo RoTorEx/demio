@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Record presenter errors with scenario and step identity in a private local
+  journal.
 - Bind Terminal rehearsals to the new window and TTY. Read its visible screen
   through the explicit Apple Events property.
 - Use Chrome's native tab selection to verify multi-tab browser routes.

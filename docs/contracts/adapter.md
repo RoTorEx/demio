@@ -107,6 +107,9 @@ presenter confirmation for a gated step. An explicit `ok: false` on a run step
 allows the presenter to confirm a verified manual completion. Out-of-order IDs,
 malformed JSON, EOF and timeouts leave the outcome unknown. The presenter can
 inspect and stop the session before starting a fresh run.
+Demio displays the `error` message and records it in the local error journal.
+Keep it actionable and suitable for display. Send a brief description of the
+failed check or action and omit credentials, request data and response bodies.
 
 A successful prepare reply can opt into interactive route verification by
 returning `"verify_route": true`. Verify receives the upcoming step ID and checks

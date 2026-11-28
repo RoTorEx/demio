@@ -265,7 +265,8 @@ for the CLI and native presenter preferences. XDG config/state defaults are no l
 
 `logs/demio.jsonl` records timestamps, process/scenario IDs, completed step count,
 view and status. It excludes narration, parameters and adapter payloads. At 1 MiB
-it rotates to one previous log. These are diagnostics, never resumable state.
+it rotates to one previous log. `logs/errors.jsonl` retains the error shown by
+the presenter with its scenario ID, failing step and status.
 Session files/browser profiles use the OS temporary directory and are removed on
 normal exit; DEMIO_RUNTIME_DIR can override the temporary base. No permanent
 state, sessions or backup directories are created. A crash may leave temporary
