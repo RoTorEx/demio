@@ -76,7 +76,7 @@ manifest with explicit --replace. Standalone legacy manifests remain readable.
 Their metadata snapshots and demo membership remain visible when files become
 unavailable. One missing sibling does not invalidate a runnable scenario.
 
-The scaffold creates five browser rehearsals and one native Mac rehearsal with
+The scaffold creates five browser rehearsals and two native Terminal rehearsals with
 local authoring instructions. These are the [recommended examples and format](docs/scenarios.md#format-for-demos-and-scenarios)
 for demos, selector groups and scenarios. The browser cases use public Wikipedia, Wikidata and IANA pages
 in an isolated Google Chrome profile. Start presents a blank tab. The first
@@ -91,10 +91,17 @@ Site adapters own route state, selectors and visible-result verification.
 
 The demonstrations ease the pointer over frames spaced 26 ms apart and type
 characters at 90 ms intervals. These timings give the audience time to follow
-the input. Terminal opens a fresh window and waits one second after each
-visible command. The sequence changes to the selected folder, creates a
+the input. The default scroll frame interval is 29 ms. The demo's input
+speeds default to 1×, and a scenario may override each speed independently
+between 0.25× and 4×. The selector shows those speeds when configured.
+The file rehearsal opens a fresh Terminal window and waits one second after each
+visible command. It changes to the selected folder, creates a
 unique empty file, checks it with cat, appends `Hello Demio :D`, and reads the
 result. The folder defaults to the Desktop and the file stays there.
+The menu rehearsal starts in an idle shell and uses the same Terminal module
+to type the launch command, navigate, search, and check visible results.
+Both Terminal and Chrome helpers check desktop availability before native
+preparation and protect the active rehearsal window.
 Live manual Chrome and Terminal rehearsals use the presenter window so the
 target app can keep focus during visible input.
 Generated demo/scenario IDs use six

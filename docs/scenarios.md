@@ -61,12 +61,14 @@ folder remains openable in Finder. These actions never execute the adapter.
 ## Creating a demo with an agent
 
 `demio init ~/.toolbelt/demio/demos/my-demo` creates the whole structure, with
-five live browser rehearsals, a Mac file walkthrough, and their shared adapters.
+five live browser rehearsals, a Mac file walkthrough, a Terminal menu
+walkthrough, and their shared adapters.
 Give the agent the demo folder with its AGENTS.md and README.md. The generated
 [AUTHORING.md](../templates/demo/AUTHORING.md) maps example files to the actions
 they demonstrate and includes a copyable manifest template and live checks.
 Reuse `shared/browser_input.py` for paced browser input when writing a new
-site adapter. The route adapter owns selectors, site data and result checks.
+site adapter and `shared/terminal_input.py` to compose Terminal actions.
+The route adapter owns selectors, site data and result checks.
 AGENTS.md requires it to explain terminology and controls, discuss the
 audience, intended result, variants, environment, data, allowed writes/budgets,
 language and recording needs, then propose a concrete brief and agree unresolved
@@ -88,6 +90,7 @@ finishes with a click on the tab's close button. All five use public sites.
 | [Ada Lovelace · Wikipedia and Wikidata](../examples/browser/scenarios/navigation.json) | Open a second tab from a real link, return to Wikipedia and close both tabs. |
 | [IANA download, timer and confirmation](../examples/browser/scenarios/waiting.json) | Open release history, wait through a reading timer, verify the official archive and confirm before continuing. |
 | [Mac file walkthrough](../examples/mac/scenario.json) | Type `cd`, `touch`, `cat`, `echo` and `cat` in a fresh Terminal window. Leave the sample file containing `Hello Demio :D`. |
+| [Terminal menu walkthrough](../examples/mac/terminal-scenario.json) | Launch a Terminal app, select a record with Down and Enter, type a filter, and return to the shell. |
 
 [Set up and register the examples](../README.md#rehearsals). Generated IDs are
 local to each scaffold. Use `demio list` to find their IDs, then select the
@@ -107,6 +110,7 @@ A minimal demo.json:
   "description": "Investigate access using reusable browser actions.",
   "workspace": ".",
   "adapter": [".venv/bin/python", "-u", "shared/adapter.py"],
+  "input": {"typing_speed": 1, "pointer_speed": 1, "scroll_speed": 1},
   "parameters": {"route": "/graph", "query": "Default question"},
   "scenarios": ["scenarios/investigation/scenario.json"]
 }
@@ -123,6 +127,7 @@ A scenario references its owner and changes only the necessary defaults:
   "type": "browser",
   "description": "Inspect retained access after a role change.",
   "intro": "We will inspect how a role change affects access.",
+  "input": {"scroll_speed": 0.8},
   "parameters": {"query": "Find retained access"},
   "steps": [
     {"id": "show", "title": "Inspect access", "role": "Operator", "say": "I inspect the retained access."}
@@ -156,6 +161,7 @@ overrides resolve beside that scenario file. Commands execute in that workspace.
 | `adapter` | Optional scenario override of the shared command and arguments; executable paths resolve in the effective workspace. |
 | `demo` | Relative reference to the owning demo.json. Keep it correct when moving files. |
 | `parameters` | Scenario-only route/input differences; override demo parameter keys. |
+| `input` | Optional `typing_speed`, `pointer_speed` and `scroll_speed`, each from 0.25 to 4. A scenario can override one setting and inherit the others from its demo. The default rate is 1×. |
 | `steps` | Ordered sequence. New step IDs need matching adapter behavior; changes can affect dependencies between steps. |
 | `id` | Stable registry/run identity. Preserve it for an existing scenario. For an independent copy, choose a unique ID and register it. |
 | `steps[].id` | Unique action identifier understood by the adapter. Preserve it unless also updating the adapter. |

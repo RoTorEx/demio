@@ -27,24 +27,26 @@ with tempfile.TemporaryDirectory(prefix='demo ownership ', dir=base) as temporar
 from pathlib import Path
 for line in sys.stdin:
  r=json.loads(line)
- with Path("adapter.log").open("a") as out: out.write(json.dumps({"op":r["op"],"cwd":str(Path.cwd()),"scenario":os.environ["DEMIO_SCENARIO"],"parameters":json.loads(os.environ["DEMIO_PARAMETERS"])})+"\\n")
+ with Path("adapter.log").open("a") as out: out.write(json.dumps({"op":r["op"],"cwd":str(Path.cwd()),"scenario":os.environ["DEMIO_SCENARIO"],"parameters":json.loads(os.environ["DEMIO_PARAMETERS"]),"input":json.loads(os.environ["DEMIO_INPUT"])})+"\\n")
  print(json.dumps({"id":r["id"],"event":"done","ok":True}),flush=True)
  if r["op"]=="cleanup": break
 ''')
         manifest = {'schema_version':1,'id':name,'name':name.title()+' demo','project':'Example','description':'Shared environment','workspace':'.','adapter':[sys.executable,'-u',str(adapter)],'parameters':{'route':'/shared','text':'Default'},'scenarios':['scenarios/one/scenario.json','scenarios/two/scenario.json']}
+        manifest['input'] = {'typing_speed':.8, 'pointer_speed':.7}
         write(demo/'demo.json', manifest)
         for variant in ['one','two']:
-            write(demo/f'scenarios/{variant}/scenario.json', {'schema_version':1,'id':name+'-'+variant,'demo':'../../demo.json','name':variant,'description':variant+' narration','parameters':{'route':'/'+variant},'steps':[{'id':'show','title':'Show the route','role':'Presenter','say':variant+' text'}]})
+            write(demo/f'scenarios/{variant}/scenario.json', {'schema_version':1,'id':name+'-'+variant,'demo':'../../demo.json','name':variant,'description':variant+' narration','input':{'pointer_speed':1.5,'scroll_speed':.5},'parameters':{'route':'/'+variant},'steps':[{'id':'show','title':'Show the route','role':'Presenter','say':variant+' text'}]})
         cli('validate', demo/'demo.json')
         cli('register', demo/'demo.json')
         listing=json.loads(cli('list','--json').stdout)
         assert all(item['demo']['id']==name and item['demo']['folder']==str(demo) for item in listing if item['id'].startswith(name))
         for variant in ['one','two']:
             cli('doctor',name+'-'+variant)
-            cli('run',name+'-'+variant,'--auto')
+            assert 'Auto · 1/1 · Finished' in cli('run',name+'-'+variant,'--auto').stderr
         actions=[json.loads(line) for line in (demo/'adapter.log').read_text().splitlines()]
         assert {row['parameters']['route'] for row in actions}=={'/one','/two'}
         assert all(row['parameters']['text']=='Default' and row['cwd']==str(demo) for row in actions)
+        assert all(row['input']=={'typing_speed':.8,'pointer_speed':1.5,'scroll_speed':.5} for row in actions)
         assert {row['scenario'] for row in actions}=={str(demo/'scenarios/one/scenario.json'),str(demo/'scenarios/two/scenario.json')}
     config_before=(root/'config.toml').read_bytes()
     first=root/'alpha/scenarios/one/scenario.json'
@@ -72,6 +74,11 @@ for line in sys.stdin:
     cli('doctor','alpha-one')
     cli('validate',root/'alpha/demo.json',ok=False)
     sibling.write_bytes(saved)
+    valid = json.loads(first.read_text())
+    for invalid_input in ({'typing_speed':0}, {'scroll_speed':5}, {'pointer_speed':'fast'}, {'speed':1}):
+        write(first, {**valid, 'input':invalid_input})
+        cli('validate',first,ok=False)
+    write(first, valid)
     # Invalid batch registration leaves the complete previous registry intact.
     data=json.loads(first.read_text());data['id']='beta-one';write(first,data)
     cli('register',root/'alpha/demo.json',ok=False)

@@ -1,5 +1,6 @@
 """Paced input and native Chrome controls for Demio browser adapters."""
 import ctypes
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -28,8 +29,9 @@ def native_input(*arguments):
     helper = os.environ.get("DEMIO_NATIVE_INPUT")
     if not helper:
         raise RuntimeError("Run this rehearsal with the Demio native bundle.")
+    timeout = 25 + 0.36 * len(arguments[2]) if arguments[0] == "address" else 25
     result = subprocess.run(
-        [helper, "--native-input", *map(str, arguments)], capture_output=True, text=True, timeout=25
+        [helper, "--native-input", *map(str, arguments)], capture_output=True, text=True, timeout=timeout
     )
     if result.returncode == 3:
         raise RouteChanged(result.stderr.strip())
@@ -44,6 +46,10 @@ class BrowserInput:
         self.focus_path = None
         session_dir = os.environ.get("DEMIO_SESSION_DIR")
         self.stop_path = Path(session_dir) / "stopping" if session_dir else None
+        speeds = json.loads(os.environ.get("DEMIO_INPUT", "{}"))
+        self.move_frame_ms = MOVE_FRAME_MS / speeds.get("pointer_speed", 1)
+        self.type_delay_ms = TYPE_DELAY_MS / speeds.get("typing_speed", 1)
+        self.scroll_frame_ms = 29 / speeds.get("scroll_speed", 1)
         self.chrome_pid = None
         self.warp = None
         if not headless and sys.platform == "darwin":
@@ -89,7 +95,41 @@ class BrowserInput:
             except (OSError, ValueError):
                 focused_pid = None
             if focused_pid != self.chrome_pid:
-                raise RouteChanged("Return to the rehearsal window in Chrome.")
+                raise RouteChanged("Return to the owned Chrome window, then choose Check route.")
+
+    def require_tab(self, page):
+        self.verify_focus()
+        if page.is_closed() or not page.evaluate("!document.hidden"):
+            raise RouteChanged("Return to the expected Chrome tab, then choose Check route.")
+
+    def owned_tabs(self, context, owned):
+        tabs = [page for page in owned if not page.is_closed()]
+        if set(tabs) != set(context.pages):
+            raise RouteChanged("Keep only the owned Chrome tabs in the rehearsal window.")
+        return tabs
+
+    def active_tab(self, context, owned):
+        self.verify_focus()
+        visible = [page for page in self.owned_tabs(context, owned) if page.evaluate("!document.hidden")]
+        if len(visible) != 1:
+            raise RouteChanged("Select the rehearsal tab in the owned Chrome window.")
+        return visible[0]
+
+    def select_tab(self, context, owned, target):
+        """Select the target in a single owned Chrome window and confirm its activation."""
+        tabs = self.owned_tabs(context, owned)
+        if target not in tabs or len(tabs) > 8:
+            raise RouteChanged("Select one of the first eight owned Chrome tabs.")
+        self.verify_focus()
+        if target.evaluate("!document.hidden"):
+            return
+        native_input("select-tab", self.chrome_pid, tabs.index(target) + 1)
+        try:
+            target.wait_for_function("() => !document.hidden", timeout=4000)
+        except Exception as error:
+            raise RouteChanged("Restore the original Chrome tab order and choose Check route.") from error
+        self.require_tab(target)
+        self.owned_tabs(context, owned)
 
     def move(self, page, x, y):
         self.verify_focus()
@@ -112,7 +152,7 @@ class BrowserInput:
                     start_x, start_y = cursor.x - origin[0], cursor.y - origin[1]
         for step in range(19):
             if step in (6, 12, 18):
-                self.verify_focus()
+                self.require_tab(page)
             eased = ease(step / 18)
             px = start_x + (x - start_x) * eased
             py = start_y + (y - start_y) * eased
@@ -120,25 +160,24 @@ class BrowserInput:
                 self.warp(Point(origin[0] + px, origin[1] + py))
             if 0 <= px < size["width"] and 0 <= py < size["height"]:
                 page.mouse.move(px, py)
-            page.wait_for_timeout(MOVE_FRAME_MS)
+            page.wait_for_timeout(self.move_frame_ms)
         self.position = (x, y)
 
-    def click(self, page, target, modifier=None):
+    def click(self, page, target, modifier=None, *, before_click=None, scroll_region=None):
         target.wait_for(state="visible")
-        size = page.viewport_size
         for _ in range(16):
+            left, top, right, bottom = self.scroll_bounds(page, scroll_region)
             box = target.bounding_box()
             if not box:
                 raise RuntimeError("The expected control lost its visible position.")
             x = box["x"] + box["width"] / 2
             y = box["y"] + box["height"] / 2
-            if not 0 < x < size["width"]:
+            if not left < x < right:
                 raise RuntimeError("The expected control is outside the browser's width.")
-            if 0 < y < size["height"]:
+            if top < y < bottom:
                 break
-            # Bring the target into view with real wheel input.
-            delta = y - size["height"] / 2
-            self.wheel(page, max(-560, min(560, round(delta))))
+            delta = y - (top + bottom) / 2
+            self.wheel(page, max(-560, min(560, round(delta))), region=scroll_region)
         else:
             raise RuntimeError("The expected control did not scroll into view.")
         for attempt in range(2):
@@ -160,10 +199,16 @@ class BrowserInput:
                 raise RuntimeError("Another element covers the expected control.")
             # Fonts or layout may finish loading during the pointer movement.
             x, y = new_center
-        self.verify_focus()
+        self.require_tab(page)
         if modifier:
             page.keyboard.down(modifier)
         try:
+            if not target.evaluate(
+                "(el, [x, y]) => el.contains(document.elementFromPoint(x, y))", [x, y]
+            ):
+                raise RouteChanged("Uncover the expected Chrome control, then choose Check route.")
+            if before_click:
+                before_click()
             page.mouse.click(x, y, delay=100)
         finally:
             if modifier:
@@ -173,22 +218,42 @@ class BrowserInput:
     def type_text(self, field, text):
         for letter in text:
             self.verify_focus()
-            field.press_sequentially(letter, delay=TYPE_DELAY_MS)
+            if not field.evaluate("(el) => !document.hidden && document.activeElement === el"):
+                raise RouteChanged("Focus the expected input in Chrome, then choose Check route.")
+            field.press_sequentially(letter, delay=self.type_delay_ms)
 
-    def wheel(self, page, distance):
+    def scroll_bounds(self, page, region):
         size = page.viewport_size
-        self.move(page, size["width"] * .58, size["height"] * .68)
-        before = page.evaluate("scrollY")
+        if region is None:
+            return 0, 0, size["width"], size["height"]
+        box = region.bounding_box()
+        if not box:
+            raise RuntimeError("The expected scroll region is hidden.")
+        left, top = max(0, box["x"]), max(0, box["y"])
+        right = min(size["width"], box["x"] + box["width"])
+        bottom = min(size["height"], box["y"] + box["height"])
+        if left >= right or top >= bottom:
+            raise RuntimeError("The expected scroll region is outside the browser view.")
+        return left, top, right, bottom
+
+    def wheel(self, page, distance, *, region=None):
+        left, top, right, bottom = self.scroll_bounds(page, region)
+        self.move(page, left + (right - left) * .58, top + (bottom - top) * .68)
+
+        def position():
+            return page.evaluate("scrollY") if region is None else region.evaluate("el => el.scrollTop")
+
+        before = position()
         sent = 0
         frames = max(16, min(48, abs(distance) // 20))
         for frame in range(1, frames + 1):
             if frame % 6 == 0:
-                self.verify_focus()
+                self.require_tab(page)
             traveled = round(distance * ease(frame / frames))
             if traveled != sent:
                 page.mouse.wheel(0, traveled - sent)
                 sent = traveled
-            page.wait_for_timeout(29)
+            page.wait_for_timeout(self.scroll_frame_ms)
         page.wait_for_timeout(80)
-        if page.evaluate("scrollY") == before:
-            raise RuntimeError("The browser view did not scroll.")
+        if position() == before:
+            raise RuntimeError("The expected browser region did not scroll.")

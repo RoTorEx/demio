@@ -73,7 +73,9 @@ BrowserType.launch_persistent_context = inspect
         variant = Path(path).parent.name
         scenarios[variant] = document
         assert len(document['steps']) >= 3 and document['intro'] != document['steps'][0]['say']
-        assert document['type'] == ('system' if variant == 'mac-file' else 'browser')
+        assert document['type'] == ('system' if variant in ('mac-file', 'terminal-menu') else 'browser')
+        if variant == 'terminal-menu':
+            continue
         tokens = document['development_tokens']
         assert tokens['input'] >= tokens['cached_input'] > 0 and tokens['output'] > 0
         if variant != 'mac-file':

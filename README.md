@@ -187,6 +187,9 @@ After **Start scenario**, F9/F7 move through the cues. A supporting adapter
 may open or focus read-only rehearsal views. Outside a terminal the command
 prints the introduction and script. `--auto` executes a live run directly and
 requires a scenario without manual confirmation steps.
+At exit Demio reports the actual mode (Presenter, Terminal, Auto, or Dry run),
+the number of executed steps, and the outcome. Dry runs report zero executed
+steps because they show cues.
 
 The presenter and both popovers request legacy capture exclusion
 (`NSWindow.sharingType = .none`).
@@ -198,8 +201,12 @@ with the legacy flag set. [ScreenCaptureKit capture filters](https://developer.a
 
 ## Rehearsals
 
-Use `demio init` in a fresh directory to generate the six recommended
+Use `demio init` in a fresh directory to generate the seven recommended
 rehearsals and their adapters. Use them as models for new demos and groups.
+Use `shared/terminal_input.py` for Terminal actions and `shared/browser_input.py`
+for Chrome actions. Set `input.typing_speed`, `input.pointer_speed` and
+`input.scroll_speed` in a demo or scenario manifest. Each rate defaults to
+1× and can range from 0.25× to 4×. Details shows the configured rates.
 Install Python 3.10 or later and Google Chrome in `/Applications`. Give the
 app that launches Demio Accessibility access in System Settings for clicks
 and keystrokes in the Chrome toolbar and Terminal. Browser rehearsals use

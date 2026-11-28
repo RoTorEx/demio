@@ -222,6 +222,7 @@ impl Worker {
                 "DEMIO_PARAMETERS",
                 serde_json::to_string(&channel.parameters)?,
             )
+            .env("DEMIO_INPUT", serde_json::to_string(&channel.input)?)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())

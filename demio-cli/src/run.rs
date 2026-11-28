@@ -761,6 +761,38 @@ fn print_script(channel: &Channel, name: &str) {
     }
 }
 
+#[derive(Clone, Copy)]
+enum RunMode {
+    Presenter,
+    Terminal,
+    Auto,
+    DryRun,
+}
+
+fn report_run(
+    operation: crate::usage::Operation,
+    channel: &Channel,
+    mode: RunMode,
+    completed: usize,
+    status: &str,
+    outcome: &str,
+) {
+    let (label, key) = match mode {
+        RunMode::Presenter => ("Presenter", "presenter"),
+        RunMode::Terminal => ("Terminal", "terminal"),
+        RunMode::Auto => ("Auto", "auto"),
+        RunMode::DryRun => ("Dry run", "dry_run"),
+    };
+    let total = channel.steps.len();
+    eprintln!("{label} · {completed}/{total} · {status}");
+    operation.finish(
+        outcome,
+        serde_json::json!({
+            "completed":completed,"total":total,"scenario_id":channel.id,"mode":key
+        }),
+    );
+}
+
 fn auto_run(
     channel: &Channel,
     manifest: &Path,
@@ -820,9 +852,14 @@ fn auto_run(
         ("Error", "error")
     };
     journal(channel, &position, status);
-    operation.finish(outcome, serde_json::json!({
-        "completed":position.completed,"total":channel.steps.len(),"scenario_id":channel.id,"mode":"auto"
-    }));
+    report_run(
+        operation,
+        channel,
+        RunMode::Auto,
+        position.completed,
+        status,
+        outcome,
+    );
     result
 }
 
@@ -846,11 +883,13 @@ pub fn run(
             bail!("Interactive run requires a terminal; use --auto for an explicit scripted run");
         }
         print_script(&channel, &terminal_name);
-        operation.finish(
+        report_run(
+            operation,
+            &channel,
+            RunMode::DryRun,
+            0,
+            "Script printed",
             "success",
-            serde_json::json!({
-                "completed":0,"total":total,"scenario_id":channel.id,"mode":"dry_run"
-            }),
         );
         return Ok(());
     }
@@ -1045,12 +1084,20 @@ pub fn run(
         ("Stopped", "canceled")
     };
     journal(&channel, &presenter.position, status);
-    operation.finish(
+    let mode = if dry {
+        RunMode::DryRun
+    } else if no_overlay {
+        RunMode::Terminal
+    } else {
+        RunMode::Presenter
+    };
+    report_run(
+        operation,
+        &channel,
+        mode,
+        if dry { 0 } else { presenter.position.completed },
+        status,
         outcome,
-        serde_json::json!({
-            "completed":presenter.position.completed,"total":total,"scenario_id":channel.id,
-            "mode":if dry {"dry_run"} else {"interactive"}
-        }),
     );
     if failed {
         bail!("{}", presenter.detail);
