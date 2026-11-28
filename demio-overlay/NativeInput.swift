@@ -21,23 +21,29 @@ enum NativeInput {
         }
         let pace = try InputPace.load()
         switch operation {
-        case "address", "close-tab":
-            guard arguments.count == 3, let pid = pid_t(arguments[1]) else {
+        case "address", "close-tab", "tab-address", "new-tab":
+            let takesText = operation == "address" || operation == "close-tab"
+            guard arguments.count == (takesText ? 3 : 2), let pid = pid_t(arguments[1]) else {
                 throw InputFailure(message: "Invalid rehearsal Chrome process.")
             }
-            let text = try singleLine(arguments[2])
             let target = try ActiveWindow(pid: pid, bundle: "com.google.Chrome", pace: pace)
             if operation == "address" {
-                let address = try target.find("Chrome address bar") { element, role in
-                    role == "AXTextField" && names(of: element).contains(where: {
-                        $0.localizedCaseInsensitiveContains("address and search bar")
-                    })
-                }
+                let text = try singleLine(arguments[2])
+                let address = try target.chromeAddressBar()
                 try target.click(address)
                 try target.key(CGKeyCode(kVK_ANSI_A), flags: .maskCommand, focused: address)
                 try target.type(text, focused: address, submit: true)
+            } else if operation == "tab-address" {
+                print(attribute(try target.chromeAddressBar(), kAXValueAttribute) as? String ?? "")
+            } else if operation == "new-tab" {
+                let button = try target.find("Chrome new tab button") { element, role in
+                    role == "AXButton" && names(of: element).contains { name in
+                        name.caseInsensitiveCompare("New Tab") == .orderedSame
+                    }
+                }
+                try target.click(button)
             } else {
-                try target.closeTab(titled: text)
+                try target.closeTab(titled: singleLine(arguments[2]))
             }
         case "selected-tab", "select-tab", "downloads":
             guard arguments.count == (operation == "downloads" ? 2 : 3),
@@ -45,7 +51,6 @@ enum NativeInput {
                 throw InputFailure(message: "Invalid rehearsal Chrome shortcut.")
             }
             let target = try ActiveWindow(pid: pid, bundle: "com.google.Chrome", pace: pace)
-            try target.verifySingleWindow()
             if operation == "selected-tab" {
                 guard let count = Int(arguments[2]), (1..<300).contains(count) else {
                     throw InputFailure(message: "The expected Chrome tab count is missing.")
@@ -54,13 +59,17 @@ enum NativeInput {
                 let data = try JSONSerialization.data(withJSONObject: [selection.index, selection.names])
                 print(String(decoding: data, as: UTF8.self))
             } else if operation == "select-tab" {
-                let keys = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
-                            kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8]
-                guard let number = Int(arguments[2]), (1...keys.count).contains(number) else {
+                try target.verifySingleWindow()
+                guard let number = Int(arguments[2]), (1...8).contains(number) else {
                     throw InputFailure(message: "Select a Chrome tab from 1 to 8.")
                 }
-                try target.key(CGKeyCode(keys[number - 1]), flags: .maskCommand)
+                let tabs = target.chromeTabs(limit: number)
+                guard tabs.count == number else {
+                    throw InputFailure(message: "The expected tab is unavailable in Chrome.", offRoute: true)
+                }
+                try target.click(tabs[number - 1])
             } else {
+                try target.verifySingleWindow()
                 try target.key(CGKeyCode(kVK_ANSI_J), flags: [.maskCommand, .maskShift])
             }
         case "chrome-closed":
@@ -261,17 +270,29 @@ private struct ActiveWindow {
         return found
     }
 
-    func selectedChromeTab(count: Int) throws -> (index: Int, names: [String]) {
-        let tabs = controls(in: window, limit: count + 1) { element, role in
+    func chromeTabs(limit: Int) -> [AXUIElement] {
+        controls(in: window, limit: limit) { element, role in
             role == "AXTab" || (role == "AXRadioButton" &&
                 attribute(element, kAXSubroleAttribute) as? String == "AXTabButton")
         }
+    }
+
+    func selectedChromeTab(count: Int) throws -> (index: Int, names: [String]) {
+        let tabs = chromeTabs(limit: count + 1)
         let selected = tabs.indices.filter { attribute(tabs[$0], kAXSelectedAttribute) as? Bool == true }
         guard tabs.count == count, selected.count == 1 else {
             throw InputFailure(message: "Keep only the owned Chrome tabs in their original order.", offRoute: true)
         }
         let index = selected[0]
         return (index + 1, names(of: tabs[index]))
+    }
+
+    func chromeAddressBar() throws -> AXUIElement {
+        try find("Chrome address bar") { element, role in
+            role == "AXTextField" && names(of: element).contains {
+                $0.localizedCaseInsensitiveContains("address and search bar")
+            }
+        }
     }
 
     func closeTab(titled title: String) throws {
@@ -350,23 +371,25 @@ private struct ActiveWindow {
     }
 
     func click(_ control: AXUIElement, beforePress: () throws -> Void = {}) throws {
-        let position = try center(of: control)
-        try move(to: position)
-        try verify()
-        guard try center(of: control) == position else {
-            throw InputFailure(message: "The rehearsal control moved. Return to it before continuing.", offRoute: true)
-        }
-        try verifyPointer(at: position)
-        try beforePress()
-        for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
-            guard let event = CGEvent(mouseEventSource: source, mouseType: kind,
-                                      mouseCursorPosition: position, mouseButton: .left) else {
-                throw InputFailure(message: "Could not create a mouse click.")
+        for _ in 0..<2 {
+            let position = try center(of: control)
+            try move(to: position)
+            try verify()
+            guard try bounds(of: control).contains(position) else { continue }
+            try verifyPointer(at: position)
+            try beforePress()
+            for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
+                guard let event = CGEvent(mouseEventSource: source, mouseType: kind,
+                                          mouseCursorPosition: position, mouseButton: .left) else {
+                    throw InputFailure(message: "Could not create a mouse click.")
+                }
+                event.setIntegerValueField(.mouseEventClickState, value: 1)
+                event.post(tap: .cghidEventTap)
             }
-            event.setIntegerValueField(.mouseEventClickState, value: 1)
-            event.post(tap: .cghidEventTap)
+            Thread.sleep(forTimeInterval: 0.15)
+            return
         }
-        Thread.sleep(forTimeInterval: 0.15)
+        throw InputFailure(message: "The rehearsal control moved. Return to it before continuing.", offRoute: true)
     }
 
     private func verifyPointer(at position: CGPoint) throws {

@@ -16,13 +16,13 @@ FILTER = "the single filtered release note"
 CLEARED = "the full menu"
 
 STEPS = {
-    "launch": (PROMPT, "command", "./demio-menu", MENU),
-    "select": (MENU, "press", "down", SELECTION),
-    "open": (SELECTION, "press", "enter", DETAILS),
-    "back": (DETAILS, "press", "esc", SELECTION),
-    "filter": (SELECTION, "type_text", "/notes", FILTER),
-    "clear": (FILTER, "press", "esc", CLEARED),
-    "quit": (CLEARED, "type_text", "q", PROMPT),
+    "launch": (PROMPT, "./demio-menu", MENU),
+    "select": (MENU, "j", SELECTION),
+    "open": (SELECTION, "o", DETAILS),
+    "back": (DETAILS, "b", SELECTION),
+    "filter": (SELECTION, "/notes", FILTER),
+    "clear": (FILTER, "/", CLEARED),
+    "quit": (CLEARED, "q", PROMPT),
 }
 
 
@@ -59,8 +59,11 @@ class Demo:
 
     def run(self, step):
         self.verify(step)
-        _, action, value, expected = STEPS[step]
-        getattr(self.window, action)(value)
+        _, value, expected = STEPS[step]
+        if step == "launch":
+            self.window.command(value, click=True)
+        else:
+            self.window.type_text(value)
         self.window.wait_for(lambda view: shows(view, expected), expected)
 
 

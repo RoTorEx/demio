@@ -8,7 +8,7 @@ ITEMS = {
     "Build log": "The reference build completed successfully.",
     "Release notes": "Visible input and route checks are enabled.",
     "Review queue": "The sample queue contains two items.",
-    "Help": "Use the arrow keys to move and Enter to open a record.",
+    "Help": "Use j and k to move and o to open a record.",
 }
 
 
@@ -28,18 +28,18 @@ def menu(window, stop_path):
         except curses.error:
             continue
         redraw = True
-        if key == "\x1b":
+        if key == "\x1b" or (details and key == "b") or (query is not None and key == "/"):
             if details:
                 details = None
             elif query is not None:
                 query, selected = None, 0
         elif details:
             continue
-        elif key == curses.KEY_DOWN and selected + 1 < len(matches):
+        elif (key == curses.KEY_DOWN or (query is None and key == "j")) and selected + 1 < len(matches):
             selected += 1
-        elif key == curses.KEY_UP and selected > 0:
+        elif (key == curses.KEY_UP or (query is None and key == "k")) and selected > 0:
             selected -= 1
-        elif key in ("\n", "\r", curses.KEY_ENTER) and matches:
+        elif (key in ("\n", "\r", curses.KEY_ENTER) or (query is None and key == "o")) and matches:
             details = matches[selected]
         elif query is not None:
             if key in ("\x7f", "\b", curses.KEY_BACKSPACE):
@@ -57,7 +57,7 @@ def draw(window, matches, selected, details, query):
     height, width = window.getmaxyx()
     window.erase()
     if details:
-        lines = [("Details: " + details, curses.A_BOLD), (ITEMS[details], 0), ("Esc  Back", 0)]
+        lines = [("Details: " + details, curses.A_BOLD), (ITEMS[details], 0), ("b/Esc  Back", 0)]
     else:
         lines = [("Demio rehearsal menu", curses.A_BOLD | curses.A_UNDERLINE), ("", 0)]
         if query is not None:
@@ -65,7 +65,7 @@ def draw(window, matches, selected, details, query):
         for index, name in enumerate(matches):
             active = index == selected
             lines.append((("> " if active else "  ") + name, curses.A_REVERSE if active else 0))
-        lines.extend([("", 0), ("↑/↓  Select   Enter  Open   /  Filter   Esc  Clear   q  Quit", 0)])
+        lines.extend([("", 0), ("j/k  Select   o  Open   /  Filter or clear   q  Quit", 0)])
     for row, (text, style) in enumerate(lines[:height]):
         if width > 1:
             window.addnstr(row, 0, text, width - 1, style)

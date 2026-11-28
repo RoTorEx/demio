@@ -93,7 +93,7 @@ new tab if needed, and verify the expected page before advancing.
 | [Ada Lovelace · Wikipedia and Wikidata](../examples/browser/scenarios/navigation.json) | Open a second tab from a real link, return to Wikipedia and close both tabs. |
 | [IANA download, timer and confirmation](../examples/browser/scenarios/waiting.json) | Open release history, wait through a reading timer, verify the official archive and confirm before continuing. |
 | [Mac file walkthrough](../examples/mac/scenario.json) | Type `cd`, `touch`, `cat`, `echo` and `cat` in a fresh Terminal window. Leave the sample file containing `Hello Demio :D`. |
-| [Terminal menu walkthrough](../examples/mac/terminal-scenario.json) | Launch a Terminal app, select a record with Down and Enter, type a filter, and return to the shell. |
+| [Terminal menu walkthrough](../examples/mac/terminal-scenario.json) | Launch a Terminal app, select and open a record with j and o, type a filter, and return to the shell. |
 
 [Set up and register the examples](../README.md#rehearsals). Generated IDs are
 local to each scaffold. Use `demio list` to find their IDs, then select the
