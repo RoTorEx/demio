@@ -8,11 +8,11 @@
   "adapter": ["python3", "-B", "-u", "shared/terminal_demo.py"],
   "steps": [
     {"id": "launch", "title": "Launch the menu from Terminal", "role": "Presenter", "say": "I type the launcher command. The menu opens on Build log."},
-    {"id": "select", "title": "Select Release notes", "role": "Presenter", "say": "I press Down to move the selection to Release notes."},
-    {"id": "open", "title": "Open the selected record", "role": "Presenter", "say": "Enter opens the release note. The details explain what this rehearsal verifies."},
-    {"id": "back", "title": "Return to the menu", "role": "Presenter", "say": "Escape takes us back to the list with Release notes still selected."},
+    {"id": "select", "title": "Select Release notes", "role": "Presenter", "say": "I press j to move the selection to Release notes."},
+    {"id": "open", "title": "Open the selected record", "role": "Presenter", "say": "I press o to open the release note. The details explain what this rehearsal verifies."},
+    {"id": "back", "title": "Return to the menu", "role": "Presenter", "say": "I press b to go back to the list with Release notes still selected."},
     {"id": "filter", "title": "Type a filter and verify the result", "role": "Presenter", "say": "I type slash and notes. The menu shows one matching record."},
-    {"id": "clear", "title": "Clear the filter", "role": "Presenter", "say": "Escape clears the filter and restores the full menu."},
+    {"id": "clear", "title": "Clear the filter", "role": "Presenter", "say": "I press slash again to clear the filter and restore the full menu."},
     {"id": "quit", "title": "Return to the shell", "role": "Presenter", "say": "I type q to leave the app. The Terminal prompt returns."}
   ]
 }

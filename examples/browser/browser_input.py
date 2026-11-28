@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from urllib.parse import unquote, urlsplit
 
 
 CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
@@ -23,6 +24,19 @@ class Point(ctypes.Structure):
 
 def ease(progress):
     return progress * progress * (3 - 2 * progress)
+
+
+def matches_address(address, url):
+    if not address:
+        return False
+    shown = urlsplit(address if "://" in address else "//" + address)
+    expected = urlsplit(url)
+
+    def visible(parts):
+        return (parts.netloc.lower().removeprefix("www."), unquote(parts.path) or "/",
+                unquote(parts.query), unquote(parts.fragment))
+
+    return (not shown.scheme or shown.scheme == expected.scheme) and visible(shown) == visible(expected)
 
 
 def native_input(*arguments):
@@ -126,7 +140,10 @@ class BrowserInput:
                     label == title or label.startswith((title + " - ", title + ", "))
                     for label in labels
                 ):
-                    raise RouteChanged("Restore the original Chrome tab order and choose Check route.")
+                    address = native_input("tab-address", self.chrome_pid)
+                    blank = selected.url in BLANK_TABS and (not address or address in BLANK_TABS)
+                    if not blank and not matches_address(address, selected.url):
+                        raise RouteChanged("Restore the original Chrome tab order and choose Check route.")
             return selected
         visible = [page for page in tabs if page.evaluate("!document.hidden")]
         if len(visible) != 1:
