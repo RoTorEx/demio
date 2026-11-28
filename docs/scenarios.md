@@ -81,6 +81,9 @@ repeated approval. See [the authoring instructions](../templates/demo/AGENTS.md)
 Use the bundled rehearsals as templates for new demos, groups and scenarios.
 Each browser route starts with a blank Chrome tab, types the site's address and
 finishes with a click on the tab's close button. All five use public sites.
+When following a link into a new tab, keep the tab from its creation event.
+Use the shared browser input helper to check Chrome's selected tab, select the
+new tab if needed, and verify the expected page before advancing.
 
 | Scenario | Reference behavior |
 | --- | --- |
@@ -96,6 +99,10 @@ finishes with a click on the tab's close button. All five use public sites.
 local to each scaffold. Use `demio list` to find their IDs, then select the
 scenario or run `demio run ID`. The Alan Turing source also works as a standalone
 scenario with the stable ID `browser-demo`.
+
+`make smoke-terminal` exercises the generated Terminal menu on a logged-in
+Mac. Terminal needs Accessibility and Automation permissions for live input
+and screen reads.
 
 ## Demo defaults and scenario differences
 

@@ -37,6 +37,7 @@ def native_input(*arguments):
         raise RouteChanged(result.stderr.strip())
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or "The Chrome control could not be used.")
+    return result.stdout.strip()
 
 
 class BrowserInput:
@@ -51,6 +52,7 @@ class BrowserInput:
         self.type_delay_ms = TYPE_DELAY_MS / speeds.get("typing_speed", 1)
         self.scroll_frame_ms = 29 / speeds.get("scroll_speed", 1)
         self.chrome_pid = None
+        self.native_controls = False
         self.warp = None
         if not headless and sys.platform == "darwin":
             graphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
@@ -69,6 +71,7 @@ class BrowserInput:
             self.release.restype = None
 
     def track_focus(self, session, native_controls):
+        self.native_controls = native_controls
         if not self.focus_required and not native_controls:
             return
         self.focus_path = Path(session) / "foreground-pid"
@@ -110,7 +113,22 @@ class BrowserInput:
 
     def active_tab(self, context, owned):
         self.verify_focus()
-        visible = [page for page in self.owned_tabs(context, owned) if page.evaluate("!document.hidden")]
+        tabs = self.owned_tabs(context, owned)
+        if self.native_controls and tabs:
+            number, labels = json.loads(native_input("selected-tab", self.chrome_pid, len(tabs)))
+            index = number - 1
+            if not 0 <= index < len(tabs):
+                raise RouteChanged("Select an owned Chrome tab.")
+            selected = tabs[index]
+            if len(tabs) > 1:
+                title = selected.title()
+                if not title or not any(
+                    label == title or label.startswith((title + " - ", title + ", "))
+                    for label in labels
+                ):
+                    raise RouteChanged("Restore the original Chrome tab order and choose Check route.")
+            return selected
+        visible = [page for page in tabs if page.evaluate("!document.hidden")]
         if len(visible) != 1:
             raise RouteChanged("Select the rehearsal tab in the owned Chrome window.")
         return visible[0]
@@ -120,10 +138,16 @@ class BrowserInput:
         tabs = self.owned_tabs(context, owned)
         if target not in tabs or len(tabs) > 8:
             raise RouteChanged("Select one of the first eight owned Chrome tabs.")
-        self.verify_focus()
-        if target.evaluate("!document.hidden"):
+        if self.active_tab(context, owned) == target:
             return
         native_input("select-tab", self.chrome_pid, tabs.index(target) + 1)
+        if self.native_controls:
+            # Playwright emulates focus and visibility for background pages.
+            for _ in range(12):
+                if self.active_tab(context, owned) == target:
+                    return
+                target.wait_for_timeout(100)
+            raise RouteChanged("Restore the original Chrome tab order and choose Check route.")
         try:
             target.wait_for_function("() => !document.hidden", timeout=4000)
         except Exception as error:

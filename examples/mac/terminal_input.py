@@ -42,6 +42,7 @@ class Screen:
     bounds: str
     busy: bool
     text: str
+    named: bool
 
 
 class TerminalWindow:
@@ -60,24 +61,39 @@ class TerminalWindow:
         window, tty = terminal(
             'set previousIDs to id of every window\n'
             'set demoTab to do script (item 1 of argv)\n'
-            'set demoWindow to front window\n'
-            'set demoID to id of demoWindow\n'
-            'if demoID is in previousIDs then error "Terminal did not create a separate window."\n'
-            'if tty of demoTab is not (tty of selected tab of demoWindow) then error "The new tab could not be identified."\n'
-            'set custom title of demoTab to (item 2 of argv)\n'
-            'set title displays custom title of demoTab to true\n'
-            'activate\n'
             'repeat 50 times\n'
             'set demoTTY to tty of demoTab\n'
             'if demoTTY is not missing value and demoTTY is not "" and not (busy of demoTab) then exit repeat\n'
             'delay 0.1\nend repeat\n'
-            'return (demoID as text) & linefeed & (demoTTY as text)',
-            bootstrap, self.title, timeout=15,
+            'repeat with candidate in every window\n'
+            'set candidateID to id of candidate\n'
+            'if candidateID is not in previousIDs and (tty of selected tab of candidate) is demoTTY then\n'
+            'return (candidateID as text) & linefeed & demoTTY\n'
+            'end if\nend repeat\n'
+            'error "The new rehearsal Terminal window could not be identified."',
+            bootstrap, timeout=15,
         ).splitlines()
         self.window, self.tty = int(window), tty
         if not tty.startswith("/dev/tty"):
             raise RuntimeError("Terminal did not assign a TTY to the rehearsal.")
-        self.require(idle=True)
+        self.name_tab(raise_window=True)
+        self.wait_for(lambda view: not view.busy, "the idle shell prompt", seconds=8)
+
+    def name_tab(self, *, raise_window=False):
+        named = terminal(
+            'set demoWindow to window id ((item 1 of argv) as integer)\n'
+            'set demoTab to selected tab of demoWindow\n'
+            'if (tty of demoTab) is not (item 2 of argv) then return "Away"\n'
+            'if (item 4 of argv) is "name" and (not frontmost or id of front window is not (id of demoWindow)) then return "Away"\n'
+            'set custom title of demoTab to (item 3 of argv)\n'
+            'set title displays custom title of demoTab to true\n'
+            'if (item 4 of argv) is "raise" then\n'
+            'set frontmost of demoWindow to true\n'
+            'activate\nend if\nreturn "Named"',
+            self.window, self.tty, self.title, "raise" if raise_window else "name",
+        )
+        if named == "Away":
+            raise RouteChanged("Return to the rehearsal Terminal tab, then choose Check route.")
 
     def screen(self, *, focused=True):
         """Read the selected owned tab and its visible text without issuing input."""
@@ -94,15 +110,20 @@ class TerminalWindow:
             'set demoTab to selected tab of demoWindow\n'
             'if tty of demoTab is not (item 2 of argv) then return "Away"\n'
             'set AppleScript\'s text item delimiters to ","\n'
-            'return ((bounds of demoWindow) as text) & linefeed & ((busy of demoTab) as text) & linefeed & (contents of demoTab)',
-            self.window, self.tty, "focused" if focused else "owned",
+            # Address the property on Terminal's tab expression. A property
+            # lookup through the local tab variable can return the reference.
+            'set screenText to (get «property pcnt» of selected tab of demoWindow)\n'
+            'if tty of selected tab of demoWindow is not (item 2 of argv) then return "Away"\n'
+            'set hasMarker to (name of demoWindow contains (item 4 of argv))\n'
+            'return ((bounds of demoWindow) as text) & linefeed & ((busy of demoTab) as text) & linefeed & (hasMarker as text) & linefeed & screenText',
+            self.window, self.tty, "focused" if focused else "owned", self.title,
         )
         if result == "Closed":
             raise RouteChanged("The rehearsal Terminal window was closed. Stop and start a fresh run.")
         if result == "Away":
             raise RouteChanged("Return to the named rehearsal tab in Terminal, then choose Check route.")
-        bounds, busy, text = result.split("\n", 2)
-        return Screen(bounds, busy == "true", text)
+        bounds, busy, named, text = result.split("\n", 3)
+        return Screen(bounds, busy == "true", text, named == "true")
 
     def require(self, expected=None, *, idle=False, label="the expected Terminal screen"):
         if self.stop_path and self.stop_path.exists():
@@ -124,26 +145,34 @@ class TerminalWindow:
                 raise RuntimeError(f"Terminal did not show {label}.")
             time.sleep(0.12)
 
+    def input_screen(self, *, idle=False):
+        view = self.require(idle=idle)
+        # Shell hooks may replace the title after launching a program.
+        if not view.named:
+            self.name_tab()
+            view = self.require(idle=idle)
+        return view
+
     def command(self, text, *, click=False):
-        view = self.require(idle=True)
+        view = self.input_screen(idle=True)
         native_input("terminal", "click" if click else "type", text, view.bounds, self.title,
                      text_length=len(text))
 
     def type_text(self, text):
-        view = self.require()
+        view = self.input_screen()
         native_input("terminal-text", text, view.bounds, self.title, text_length=len(text))
 
     def press(self, key):
-        view = self.require()
+        view = self.input_screen()
         native_input("terminal-key", key, view.bounds, self.title)
 
     def scroll(self, pixels):
-        view = self.require()
+        view = self.input_screen()
         native_input("terminal-scroll", str(pixels), view.bounds, self.title)
 
     def focus(self):
         self.screen(focused=False)
-        terminal("set index of window id ((item 1 of argv) as integer) to 1\nactivate", self.window)
+        self.name_tab(raise_window=True)
 
     def close(self):
         """Close only the owned idle tab after its program has finished or handled Stop."""

@@ -39,14 +39,21 @@ enum NativeInput {
             } else {
                 try target.closeTab(titled: text)
             }
-        case "select-tab", "downloads":
-            guard arguments.count == (operation == "select-tab" ? 3 : 2),
+        case "selected-tab", "select-tab", "downloads":
+            guard arguments.count == (operation == "downloads" ? 2 : 3),
                   let pid = pid_t(arguments[1]) else {
                 throw InputFailure(message: "Invalid rehearsal Chrome shortcut.")
             }
             let target = try ActiveWindow(pid: pid, bundle: "com.google.Chrome", pace: pace)
             try target.verifySingleWindow()
-            if operation == "select-tab" {
+            if operation == "selected-tab" {
+                guard let count = Int(arguments[2]), (1..<300).contains(count) else {
+                    throw InputFailure(message: "The expected Chrome tab count is missing.")
+                }
+                let selection = try target.selectedChromeTab(count: count)
+                let data = try JSONSerialization.data(withJSONObject: [selection.index, selection.names])
+                print(String(decoding: data, as: UTF8.self))
+            } else if operation == "select-tab" {
                 let keys = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
                             kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8]
                 guard let number = Int(arguments[2]), (1...keys.count).contains(number) else {
@@ -228,19 +235,43 @@ private struct ActiveWindow {
         return element
     }
 
-    func find(_ label: String, in root: AXUIElement? = nil,
-              matching: (AXUIElement, String) -> Bool) throws -> AXUIElement {
-        var pending = [root ?? window]
-        var index = 0
-        while index < pending.count && index < 300 {
-            let element = pending[index]
-            index += 1
+    private func controls(in root: AXUIElement, limit: Int,
+                          matching: (AXUIElement, String) -> Bool) -> [AXUIElement] {
+        var pending = [root]
+        var matches: [AXUIElement] = []
+        for _ in 0..<300 {
+            guard let element = pending.popLast() else { break }
             let role = attribute(element, kAXRoleAttribute) as? String ?? ""
             if role == "AXWebArea" { continue }
-            if matching(element, role) { return element }
-            pending.append(contentsOf: attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [])
+            if matching(element, role) {
+                matches.append(element)
+                if matches.count == limit { break }
+            }
+            let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            pending.append(contentsOf: children.reversed())
         }
-        throw InputFailure(message: "\(label) is unavailable in the rehearsal window.")
+        return matches
+    }
+
+    func find(_ label: String, in root: AXUIElement? = nil,
+              matching: (AXUIElement, String) -> Bool) throws -> AXUIElement {
+        guard let found = controls(in: root ?? window, limit: 1, matching: matching).first else {
+            throw InputFailure(message: "\(label) is unavailable in the rehearsal window.")
+        }
+        return found
+    }
+
+    func selectedChromeTab(count: Int) throws -> (index: Int, names: [String]) {
+        let tabs = controls(in: window, limit: count + 1) { element, role in
+            role == "AXTab" || (role == "AXRadioButton" &&
+                attribute(element, kAXSubroleAttribute) as? String == "AXTabButton")
+        }
+        let selected = tabs.indices.filter { attribute(tabs[$0], kAXSelectedAttribute) as? Bool == true }
+        guard tabs.count == count, selected.count == 1 else {
+            throw InputFailure(message: "Keep only the owned Chrome tabs in their original order.", offRoute: true)
+        }
+        let index = selected[0]
+        return (index + 1, names(of: tabs[index]))
     }
 
     func closeTab(titled title: String) throws {

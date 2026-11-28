@@ -151,7 +151,10 @@ fn journal(channel: &Channel, position: &Position, status: &str) {
             "Stopped" => "canceled",
             _ => "observed",
         },
-        serde_json::json!({"completed":position.completed,"total":channel.steps.len(),"status":status}),
+        serde_json::json!({
+            "scenario_id":channel.id,"completed":position.completed,"total":channel.steps.len(),
+            "status":status.replace(' ', "_"),
+        }),
     );
 }
 
@@ -312,7 +315,7 @@ fn journal_action(action: Action, source: &str) {
     crate::usage::event(
         "navigation",
         "observed",
-        serde_json::json!({"command":action.name(),"source":source}),
+        serde_json::json!({"stage":action.name(),"source":source}),
     );
 }
 
