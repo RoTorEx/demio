@@ -50,6 +50,8 @@ impl Position {
 #[derive(Serialize)]
 struct Display<'a> {
     status: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    progress_percent: Option<u8>,
     channel: &'a str,
     scenario_id: &'a str,
     step: String,
@@ -70,14 +72,15 @@ struct Screen;
 impl Screen {
     fn enter() -> Result<Self> {
         terminal::enable_raw_mode()?;
+        let screen = Self;
         execute!(io::stdout(), EnterAlternateScreen, cursor::Hide)?;
-        Ok(Self)
+        Ok(screen)
     }
 }
 impl Drop for Screen {
     fn drop(&mut self) {
-        let _ = execute!(io::stdout(), cursor::Show, LeaveAlternateScreen);
         let _ = terminal::disable_raw_mode();
+        let _ = execute!(io::stdout(), LeaveAlternateScreen, cursor::Show);
     }
 }
 struct Scratch(PathBuf);
@@ -119,7 +122,11 @@ fn overlay(session: &Path, sender: mpsc::Sender<String>) -> Result<Overlay> {
         .arg(std::process::id().to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(if io::stderr().is_terminal() {
+            Stdio::null()
+        } else {
+            Stdio::inherit()
+        })
         .spawn()
         .with_context(|| {
             format!(
@@ -400,6 +407,7 @@ struct Presenter {
     detail: String,
     dry: bool,
     waiting: bool,
+    progress_percent: Option<u8>,
     rehearsal_windows: bool,
     generation: u64,
     deadline: Option<Instant>,
@@ -423,6 +431,7 @@ impl Presenter {
             .into(),
             dry,
             waiting: false,
+            progress_percent: None,
             rehearsal_windows: false,
             generation: 0,
             deadline: None,
@@ -438,6 +447,7 @@ impl Presenter {
         self.phase = phase;
         self.detail = detail.into();
         self.waiting = false;
+        self.progress_percent = None;
         self.generation += 1;
     }
 
@@ -501,6 +511,7 @@ impl Presenter {
 
     fn display<'a>(&'a self, channel: &'a Channel) -> Display<'a> {
         let total = channel.steps.len();
+        let status = self.status(total);
         let index = self.index();
         let (title, role, say, wait) = match index {
             Some(index) => {
@@ -510,7 +521,12 @@ impl Presenter {
             None => ("Introduction", "Presenter", channel.introduction(), ""),
         };
         Display {
-            status: self.status(total),
+            status,
+            progress_percent: if status == "Working" {
+                self.progress_percent
+            } else {
+                None
+            },
             channel: &channel.name,
             scenario_id: &channel.id,
             step: format!("{}/{total}", index.map_or(0, |index| index + 1)),
@@ -866,7 +882,7 @@ fn report_run(
         RunMode::DryRun => ("Dry run", "dry_run"),
     };
     let total = channel.steps.len();
-    eprintln!("{label} · {completed}/{total} · {status}");
+    crate::stderr_message(&format!("{label} · {completed}/{total} · {status}"));
     operation.finish(
         outcome,
         serde_json::json!({
@@ -1017,14 +1033,19 @@ pub fn run(
     let mut worker: Option<Worker> = None;
     let mut drawn_generation = presenter.generation;
     let mut progress_changed = false;
+    let mut percent_changed = false;
     let mut stop_source = None;
     while !cancelled.load(Ordering::Relaxed) {
-        if progress_changed || drawn_generation != presenter.generation {
+        let redraw_terminal = progress_changed || drawn_generation != presenter.generation;
+        if redraw_terminal || percent_changed {
             let frame = presenter.display(&channel);
             atomic_write(&panel_path, &serde_json::to_vec(&frame)?)?;
-            paint(&terminal_text(&terminal_name, &frame), theme)?;
+            if redraw_terminal {
+                paint(&terminal_text(&terminal_name, &frame), theme)?;
+            }
             drawn_generation = presenter.generation;
             progress_changed = false;
+            percent_changed = false;
         }
 
         // Consume input against the visible phase before applying a worker reply.
@@ -1161,8 +1182,10 @@ pub fn run(
             {
                 progress_changed =
                     presenter.detail != progress.detail || presenter.waiting != progress.waiting;
+                percent_changed = presenter.progress_percent != progress.percent;
                 presenter.detail = progress.detail;
                 presenter.waiting = progress.waiting;
+                presenter.progress_percent = progress.percent;
             }
             while let Ok(event) = worker.events.try_recv() {
                 if let Event::Done(result) = event {

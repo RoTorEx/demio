@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Show measured progress for the current step beside Working in the presenter.
+- Restore a clean terminal summary after Stop and keep raw adapter output out
+  of the interactive screen.
 - Record presenter errors with scenario and step identity in a private local
   journal.
 - Rehearse Terminal menu navigation with the app's printable shortcuts.

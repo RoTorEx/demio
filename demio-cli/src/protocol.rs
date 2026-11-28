@@ -3,7 +3,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, IsTerminal, Read, Write},
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
@@ -24,6 +24,7 @@ pub enum Event {
 pub struct Progress {
     pub detail: String,
     pub waiting: bool,
+    pub percent: Option<u8>,
 }
 
 const MAX_REPLY_BYTES: usize = 1024 * 1024;
@@ -130,6 +131,7 @@ impl Adapter {
         self.stdin.write_all(b"\n")?;
         self.stdin.flush()?;
         let deadline = Instant::now() + Duration::from_secs(op.timeout);
+        let mut percent = None;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
@@ -150,6 +152,12 @@ impl Adapter {
             }
             match reply.get("event").and_then(Value::as_str) {
                 Some("status") => {
+                    if let Some(value) = reply["progress_percent"]
+                        .as_u64()
+                        .filter(|value| *value <= 100)
+                    {
+                        percent = Some(value as u8);
+                    }
                     if let Ok(mut progress) = self.progress.lock() {
                         *progress = Some(Progress {
                             detail: reply
@@ -160,6 +168,7 @@ impl Adapter {
                                 .take(500)
                                 .collect(),
                             waiting: reply.get("waiting").and_then(Value::as_bool) == Some(true),
+                            percent,
                         });
                     }
                 }
@@ -225,7 +234,12 @@ impl Worker {
             .env("DEMIO_INPUT", serde_json::to_string(&channel.input)?)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            .stderr(match controls {
+                Controls::Presenter | Controls::Terminal if std::io::stderr().is_terminal() => {
+                    Stdio::null()
+                }
+                _ => Stdio::inherit(),
+            })
             .process_group(0);
         let mut child = command.spawn().context(
             "Could not start adapter; verify its executable and dependencies with demio doctor",

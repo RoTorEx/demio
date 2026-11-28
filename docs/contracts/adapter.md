@@ -82,15 +82,23 @@ Operations:
 | rehearse | Dry run only: open or focus windows, without step once and then per step; never write or change state |
 | cleanup | Close owned browser contexts and services |
 
-Keep stdout strictly JSON lines. Send logs to stderr. Replies must use the exact
-active numeric request ID. Each reply may contain up to one MiB of JSON.
+Keep stdout strictly JSON lines. Raw stderr is available in `doctor`, in
+`run --auto`, and when stderr is redirected to a file. Interactive screens
+display protocol status and error messages. Replies must use the exact active
+numeric request ID. Each reply may contain up to one MiB of JSON.
 The presenter displays the latest progress detail for the active request and
 consumes each completion. The two event kinds are shown below.
 
 ```json
-{"id":1,"event":"status","detail":"Waiting for approval status"}
+{"id":1,"event":"status","detail":"Typing the search query","progress_percent":40}
 {"id":1,"event":"done","ok":true}
 ```
+
+The optional integer `progress_percent` runs from 0 to 100 and measures
+completed work within the current step. Report it when the adapter can measure
+that work, for example from completed input or verified milestones. Demio
+retains it through later text-only updates for the same operation and displays
+it as `Working (40%)`. A `done` reply still controls step completion.
 
 Set optional `"waiting": true` on a status event to display Waiting with this
 detail. An adapter can use this while polling an application result or waiting

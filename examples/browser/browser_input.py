@@ -256,12 +256,14 @@ class BrowserInput:
                 page.keyboard.up(modifier)
         page.wait_for_timeout(280)
 
-    def type_text(self, field, text):
-        for letter in text:
+    def type_text(self, field, text, *, on_char=None):
+        for count, letter in enumerate(text, 1):
             self.verify_focus()
             if not field.evaluate("(el) => !document.hidden && document.activeElement === el"):
                 raise RouteChanged("Focus the expected input in Chrome, then choose Check route.")
             field.press_sequentially(letter, delay=self.type_delay_ms)
+            if on_char:
+                on_char(count)
 
     def scroll_bounds(self, page, region):
         size = page.viewport_size

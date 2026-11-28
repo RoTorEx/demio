@@ -7,6 +7,7 @@ import sys
 import tempfile
 import pty
 import select
+import termios
 import time
 
 binary = str(Path(sys.argv[1]).resolve())
@@ -44,6 +45,20 @@ for line in sys.stdin:
   print(json.dumps({"id":r["id"],"event":"status","waiting":True,"detail":"Interruptible operation in progress."}),flush=True)
   time.sleep(parameters["delay"])
   Path("pending-finished").touch()
+  print(json.dumps({"id":r["id"],"event":"done","ok":True}),flush=True)
+ elif r["op"]=="run" and parameters.get("progress_probe"):
+  print("ADAPTER-WORK",file=sys.stderr,flush=True)
+  if r["step"]=="measured":
+   for percent, marker in [(35,"next-percent"),(54,"finish-measured")]:
+    print(json.dumps({"id":r["id"],"event":"status","progress_percent":percent,"detail":"Measuring"}),flush=True)
+    print(json.dumps({"id":r["id"],"event":"status","progress_percent":101,"detail":"Measuring"}),flush=True)
+    while not Path(marker).exists(): time.sleep(.015)
+  else:
+   print(json.dumps({"id":r["id"],"event":"status","detail":"Unmeasured work"}),flush=True)
+   while not (Path(r["session_dir"])/"stopping").exists(): time.sleep(.015)
+  print(json.dumps({"id":r["id"],"event":"done","ok":True}),flush=True)
+ elif r["op"]=="cleanup" and parameters.get("progress_probe"):
+  print("ADAPTER-CLEANUP",file=sys.stderr,flush=True)
   print(json.dumps({"id":r["id"],"event":"done","ok":True}),flush=True)
  elif r["op"]=="cleanup" and "delay" in parameters:
   time.sleep(.35)
@@ -276,6 +291,72 @@ for line in sys.stdin:
         finally:
             if interactive.poll() is None: interactive.kill();interactive.wait()
             os.close(master)
+    # The percentage belongs to one operation. Stop restores the original
+    # terminal even when its output mode does not translate LF to CRLF.
+    path=manifest('progress-probe',['measured','unmeasured'])
+    data=json.loads(path.read_text())
+    data['parameters']={'progress_probe':True}
+    for step in data['steps']:
+        step['timeout_seconds']=12
+    path.write_text(json.dumps(data))
+    cli('register',str(path))
+    assert 'ADAPTER-CLEANUP' in cli('doctor','progress-probe').stderr
+    master, slave=pty.openpty()
+    settings=termios.tcgetattr(slave)
+    settings[1] &= ~termios.ONLCR
+    termios.tcsetattr(slave,termios.TCSANOW,settings)
+    interactive=subprocess.Popen([binary,'run','progress-probe','--no-overlay'],
+                                 stdin=slave,stdout=slave,stderr=slave,env=env)
+    terminal_output=bytearray()
+    def expect_frame(predicate):
+        deadline=time.monotonic()+5
+        while time.monotonic()<deadline:
+            if select.select([master],[],[],.05)[0]:
+                terminal_output.extend(os.read(master,65536))
+            panel=next((root/'runtime').glob('*/panel.json'),None)
+            if panel is not None and predicate(json.loads(panel.read_text())):
+                return
+        raise AssertionError('The presenter did not publish the expected progress frame.')
+    try:
+        expect_frame(lambda frame: frame['status']=='Introduction')
+        os.write(master,b's')
+        expect_frame(lambda frame: frame['status']=='Ready')
+        os.write(master,b'\x1b[20~')
+        expect_frame(lambda frame: frame.get('progress_percent')==35)
+        (root/'next-percent').touch()
+        expect_frame(lambda frame: frame.get('progress_percent')==54)
+        (root/'finish-measured').touch()
+        expect_frame(lambda frame: frame['detail']=='Step complete.')
+        os.write(master,b'\x1b[20~')
+        expect_frame(lambda frame: frame['detail']=='Unmeasured work' and 'progress_percent' not in frame)
+        os.write(master,b'q')
+        assert interactive.wait(timeout=5)==0
+        while select.select([master],[],[],0)[0]:
+            terminal_output.extend(os.read(master,65536))
+        assert termios.tcgetattr(slave)==settings
+        summary='\rTerminal · 1/2 · Stopped\r\n'.encode()
+        assert terminal_output.index(b'\x1b[?1049l') < terminal_output.index(summary)
+        assert b'ADAPTER-' not in terminal_output
+    finally:
+        if interactive.poll() is None: interactive.kill();interactive.wait()
+        os.close(master)
+        os.close(slave)
+
+    master, slave=pty.openpty()
+    interactive=subprocess.Popen([binary,'run','progress-probe','--no-overlay'],
+                                 stdin=slave,stdout=slave,stderr=subprocess.PIPE,env=env)
+    os.close(slave)
+    try:
+        wait_text('Start scenario prepares the demo.')
+        os.write(master,b's')
+        wait_text('Setup complete.')
+        os.write(master,b'q')
+        _, diagnostics=interactive.communicate(timeout=5)
+        assert interactive.returncode==0 and b'ADAPTER-CLEANUP\n' in diagnostics
+    finally:
+        if interactive.poll() is None: interactive.kill();interactive.wait()
+        os.close(master)
+
     assert 'time limit' in cli('run','expired','--auto',ok=False).stderr
     assert not (root/'pending-finished').exists()
     assert 'timed out' in cli('run','unknown-before-expiry','--auto',ok=False).stderr
