@@ -307,7 +307,7 @@ for line in sys.stdin:
         if row.startswith('|'):
             for reference in row.split('`')[1::2]:
                 assert (root/'example'/reference).is_file(), reference
-    subprocess.run([sys.executable, '-B', '-c', 'import web'],
+    subprocess.run([sys.executable, '-B', '-c', 'import web, mac_file, terminal_demo'],
                    cwd=root/'example/shared', check=True, timeout=15)
     group_example, scenario_example = [part.split('```', 1)[0] for part in guide.split('```json\n')[1:]]
     example_root = root/'documented demo'
@@ -319,7 +319,7 @@ for line in sys.stdin:
     cli('register',str(root/'example/demo.json'))
     definition = json.loads((root/'example/demo.json').read_text())
     assert {path.split('/')[1] for path in definition['scenarios']} == {
-        'navigation', 'waiting', 'katherine-johnson', 'grace-hopper', 'alan-turing', 'mac-file',
+        'navigation', 'waiting', 'katherine-johnson', 'grace-hopper', 'alan-turing', 'mac-file', 'terminal-menu',
     }
     alan = json.loads((root/'example/scenarios/alan-turing/scenario.json').read_text())
     assert alan['parameters']['query'] == 'Alan Turing'

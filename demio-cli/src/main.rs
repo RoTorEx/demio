@@ -1,4 +1,5 @@
 mod demo;
+mod input;
 mod overlay;
 mod protocol;
 mod registry;
@@ -296,6 +297,10 @@ fn scaffold(path: &Path) -> Result<()> {
             include_str!("../../examples/browser/channel.json"),
         ),
         ("mac-file", include_str!("../../examples/mac/scenario.json")),
+        (
+            "terminal-menu",
+            include_str!("../../examples/mac/terminal-scenario.json"),
+        ),
     ];
     fs::create_dir_all(path.join("shared"))?;
     let mut ids = std::collections::HashSet::new();
@@ -334,9 +339,10 @@ fn scaffold(path: &Path) -> Result<()> {
         "id":demo_id,
         "name":"Demio rehearsals",
         "project":"Demio",
-        "description":"Rehearse browser actions, presenter controls and a native Mac file walkthrough.",
+        "description":"Rehearse browser actions, presenter controls, Terminal navigation and a Mac file walkthrough.",
         "workspace":".",
         "adapter":[".venv/bin/python","-B","-u","shared/web.py"],
+        "input":{"typing_speed":1.0,"pointer_speed":1.0,"scroll_speed":1.0},
         "scenarios":scenarios
     });
     fs::write(
@@ -361,6 +367,18 @@ fn scaffold(path: &Path) -> Result<()> {
         (
             "shared/mac_file.py",
             include_str!("../../examples/mac/mac_file.py"),
+        ),
+        (
+            "shared/terminal_input.py",
+            include_str!("../../examples/mac/terminal_input.py"),
+        ),
+        (
+            "shared/terminal_demo.py",
+            include_str!("../../examples/mac/terminal_demo.py"),
+        ),
+        (
+            "shared/terminal_menu.py",
+            include_str!("../../examples/mac/terminal_menu.py"),
         ),
     ] {
         fs::write(path.join(name), content)?;

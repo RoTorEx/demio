@@ -324,6 +324,24 @@ fn details(config: &Config, entry: &Listing, colors: &Palette) -> Text<'static> 
     } else {
         text.lines.push(Line::raw("Unrecorded"));
     }
+    if !entry.input.is_empty() {
+        text.lines.extend([
+            Line::default(),
+            heading("Input speed"),
+            field(
+                "Typing: ",
+                format!("{}×", entry.input.typing_speed.unwrap_or(1.0)),
+            ),
+            field(
+                "Pointer: ",
+                format!("{}×", entry.input.pointer_speed.unwrap_or(1.0)),
+            ),
+            field(
+                "Scroll: ",
+                format!("{}×", entry.input.scroll_speed.unwrap_or(1.0)),
+            ),
+        ]);
+    }
     if let Ok((channel, _)) = &resolved {
         text.lines.extend([
             Line::default(),
@@ -823,6 +841,7 @@ mod tests {
                     output: 50,
                     basis: crate::registry::TokenBasis::Allocated,
                 }),
+                input: Default::default(),
                 project: "Project".into(),
                 description: "A visible demo outcome.".into(),
                 created_at: Some(

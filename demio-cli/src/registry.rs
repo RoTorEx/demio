@@ -1,3 +1,4 @@
+use crate::input::InputSettings;
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, FixedOffset, Utc};
 use chrono_tz::Europe::Warsaw;
@@ -89,6 +90,8 @@ pub struct Channel {
     demo_info: Option<crate::demo::DemoInfo>,
     #[serde(default)]
     pub parameters: BTreeMap<String, serde_json::Value>,
+    #[serde(default, skip_serializing_if = "InputSettings::is_empty")]
+    pub input: InputSettings,
     pub id: String,
     pub name: String,
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
@@ -130,6 +133,7 @@ impl Channel {
             bail!("Unsupported schema_version; expected 1");
         }
         validate_id(&self.id)?;
+        self.input.validate()?;
         if self
             .development_tokens
             .is_some_and(|tokens| tokens.cached_input > tokens.input)
@@ -228,6 +232,8 @@ pub struct Entry {
     pub scenario_type: Option<ScenarioType>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub development_tokens: Option<DevelopmentTokens>,
+    #[serde(default, skip_serializing_if = "InputSettings::is_empty")]
+    pub input: InputSettings,
     pub manifest: PathBuf,
     #[serde(default)]
     pub project: String,
@@ -308,6 +314,8 @@ pub struct Listing {
     pub scenario_type: Option<ScenarioType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub development_tokens: Option<DevelopmentTokens>,
+    #[serde(skip_serializing_if = "InputSettings::is_empty")]
+    pub input: InputSettings,
     pub display_name: String,
     pub project: String,
     pub description: String,
@@ -367,29 +375,38 @@ impl Config {
             .iter()
             .map(|(id, entry)| {
                 let resolved = self.resolve(id);
-                let (name, project, description, created_at, scenario_type, development_tokens) =
-                    match &resolved {
-                        Ok((channel, path)) => (
-                            channel.name.clone(),
-                            channel.project_name(path),
-                            channel.description.clone(),
-                            channel.created_at.or(entry.created_at),
-                            channel.scenario_type,
-                            channel.development_tokens,
-                        ),
-                        Err(_) => (
-                            entry.name.clone(),
-                            if entry.project.is_empty() {
-                                "Unspecified project".into()
-                            } else {
-                                entry.project.clone()
-                            },
-                            entry.description.clone(),
-                            entry.created_at,
-                            entry.scenario_type,
-                            entry.development_tokens,
-                        ),
-                    };
+                let (
+                    name,
+                    project,
+                    description,
+                    created_at,
+                    scenario_type,
+                    development_tokens,
+                    input,
+                ) = match &resolved {
+                    Ok((channel, path)) => (
+                        channel.name.clone(),
+                        channel.project_name(path),
+                        channel.description.clone(),
+                        channel.created_at.or(entry.created_at),
+                        channel.scenario_type,
+                        channel.development_tokens,
+                        channel.input,
+                    ),
+                    Err(_) => (
+                        entry.name.clone(),
+                        if entry.project.is_empty() {
+                            "Unspecified project".into()
+                        } else {
+                            entry.project.clone()
+                        },
+                        entry.description.clone(),
+                        entry.created_at,
+                        entry.scenario_type,
+                        entry.development_tokens,
+                        entry.input,
+                    ),
+                };
                 let created_at = created_at.or_else(|| {
                     fs::metadata(&entry.manifest)
                         .ok()?
@@ -409,6 +426,7 @@ impl Config {
                     name,
                     scenario_type,
                     development_tokens,
+                    input,
                     project,
                     description,
                     created_at,
@@ -477,6 +495,7 @@ impl Config {
                 demo: channel.demo_info,
                 scenario_type: channel.scenario_type,
                 development_tokens: channel.development_tokens,
+                input: channel.input,
                 project,
                 description: channel.description,
                 created_at: channel.created_at,
@@ -510,6 +529,7 @@ mod metadata_tests {
             name: "Example".into(),
             scenario_type: None,
             development_tokens: None,
+            input: InputSettings::default(),
             display_name: "Project · Example".into(),
             project: "Project".into(),
             description: "Description".into(),

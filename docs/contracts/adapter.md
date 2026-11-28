@@ -16,7 +16,7 @@ in the demo README. Reuse existing authorization and keep independent preparatio
 moving while a material choice is unresolved.
 
 Demo format (schema 1): id, name, optional project/description, workspace (default
-`.`), adapter argument array, optional session_seconds, parameters object, and
+`.`), adapter argument array, optional session_seconds, input, parameters object, and
 scenarios (an explicit nonempty list of relative paths inside this demo folder).
 Scenario schema 1 retains the step/run contract and supports optional demo,
 parameters and type (`browser` or `system`). Type is display metadata.
@@ -29,6 +29,12 @@ file. Commands execute in the resulting workspace. Parameters merge shallowly:
 scenario keys replace the same demo keys. Demio passes the effective JSON object
 in DEMIO_PARAMETERS and the canonical scenario path in DEMIO_SCENARIO. Adapters
 own interpreting routes, inputs and other parameter values.
+
+`input` supports `typing_speed`, `pointer_speed` and `scroll_speed` from 0.25
+to 4 with a default of 1×. A scenario overrides the demo per field. Demio sends
+the effective overrides in `DEMIO_INPUT` as a JSON object. The reusable
+Terminal and Chrome input helpers apply the rates to typing, pointer movement
+and scroll frames. Adapters using other input libraries can read the same rates.
 
 Use JSON arrays for ordered inputs such as the tabs to open. Demio may serialize
 object keys in a different order from the manifest. Record the window and tab
@@ -147,6 +153,9 @@ when the owning CLI exits.
 The native helper also records the current foreground application PID in the
 temporary session directory when macOS reports an activation. The Chrome
 adapter compares it with the Chrome process it owns.
+Read-only `--native-input check` checks Accessibility. Native adapters use
+`--native-input desktop` during prepare to check for an unlocked desktop
+before opening the rehearsal's application.
 
 ## Transfer to another machine
 

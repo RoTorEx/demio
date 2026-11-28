@@ -17,6 +17,7 @@ scenario template, names the reference files and lists the live checks.
 | Ada Lovelace · Wikipedia and Wikidata | Open the article, scroll, follow its Wikidata link into a second tab, and return to Wikipedia. |
 | IANA download, timer and confirmation | Click Release History and the published release. Wait through the reading timer, verify the downloaded archive and choose Confirm. Return to the history and close. |
 | Mac file walkthrough | Type cd and check the directory, then use touch, cat, echo and cat in a fresh Terminal window. The greeting stays in the file. |
+| Terminal menu walkthrough | Launch the menu, move the selection, open a record, type a filter, and return to the shell in an owned Terminal window. |
 
 The public routes need internet access, Python 3.10 or later, and Google Chrome
 in `/Applications`. Allow Accessibility for the app that launches Demio
@@ -46,6 +47,8 @@ step-zero introduction and ordered visible actions.
 Metadata and narration belong in scenario JSON; route/input differences belong
 in parameters. Clicks, account switching and visible-result checks belong in the
 shared adapter. Adding a step requires matching adapter behavior for its ID.
+Set typing, pointer and scroll rates under `input` in the demo or scenario JSON.
+An omitted scenario rate inherits the demo's value.
 Separate different transcript topics with blank lines. Use angle brackets for
 short cues the presenter keeps private, such as `<Pause for the result>`.
 Preserve existing scenario IDs and original creation timestamps. Describe the

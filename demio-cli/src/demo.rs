@@ -1,3 +1,4 @@
+use crate::input::InputSettings;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -25,6 +26,8 @@ pub struct Demo {
     pub session_seconds: Option<u64>,
     #[serde(default)]
     pub parameters: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "InputSettings::is_empty")]
+    pub input: InputSettings,
     pub scenarios: Vec<PathBuf>,
 }
 fn root() -> String {
@@ -46,6 +49,7 @@ impl Demo {
         )
         .context("Invalid demo JSON")?;
         crate::registry::validate_id(&demo.id)?;
+        demo.input.validate()?;
         if demo.schema_version != 1
             || demo.name.trim().is_empty()
             || demo.workspace.trim().is_empty()
@@ -141,6 +145,16 @@ pub fn scenario_document(path: &Path) -> Result<(Value, Option<DemoInfo>)> {
             parameters.extend(overrides);
         }
         document["parameters"] = serde_json::to_value(parameters)?;
+        let input = document
+            .get("input")
+            .map(|value| serde_json::from_value::<InputSettings>(value.clone()))
+            .transpose()
+            .context("Invalid scenario input settings")?
+            .unwrap_or_default()
+            .inherit(demo.input);
+        if !input.is_empty() {
+            document["input"] = serde_json::to_value(input)?;
+        }
         document["demo"] = serde_json::to_value(demo_path)?;
         return Ok((document, Some(info)));
     }

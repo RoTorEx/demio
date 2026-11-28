@@ -11,6 +11,7 @@ Start with a rehearsal that matches the action you want to show.
 | Keep track of two rehearsal tabs and close them | `scenarios/navigation/scenario.json` |
 | Wait for a timer, verify a download and request confirmation | `scenarios/waiting/scenario.json` |
 | Type into an owned Mac window and verify the output | `scenarios/mac-file/scenario.json` and `shared/mac_file.py` |
+| Compose Terminal commands, navigation keys and screen checks | `scenarios/terminal-menu/scenario.json` and `shared/terminal_input.py` |
 
 ## Group and scenario template
 
@@ -32,6 +33,7 @@ Add the scenario path to the existing list when extending a group.
   "project": "Example product",
   "workspace": ".",
   "adapter": [".venv/bin/python", "-B", "-u", "shared/site.py"],
+  "input": {"typing_speed": 1, "pointer_speed": 1, "scroll_speed": 1},
   "scenarios": ["scenarios/article/scenario.json"]
 }
 ```
@@ -47,6 +49,7 @@ Save the scenario as `scenarios/article/scenario.json`.
   "type": "browser",
   "description": "Open the publication and find a readable article.",
   "intro": "Welcome. We will show where to find articles on this site.",
+  "input": {"scroll_speed": 0.8},
   "steps": [
     {
       "id": "open-site",
@@ -61,6 +64,9 @@ Save the scenario as `scenarios/article/scenario.json`.
 Implement every step ID in the adapter. Use `type: system` for a native app.
 Keep configurable routes and inputs in `parameters`. Have the README state
 dependencies, setup, exact launch commands, test data and expected outcomes.
+Use `input` for the pace of typing, pointer movement and scrolling. The demo
+defines defaults and the scenario can change any rate independently. Values
+from 0.25 to 4 scale the pace around the standard 1×.
 Record `development_tokens` when authoring usage is available. Use `input`
 including `cached_input`, `output`, and `basis` of `measured` or `allocated`.
 
@@ -82,13 +88,21 @@ including `cached_input`, `output`, and `basis` of `measured` or `allocated`.
   routes. Its `visible_chrome` parameter enables the visible address entry and
   tab close used by the references. Put the new adapter beside
   `shared/browser_input.py`. The shared module provides owned Chrome focus
-  checks, eased click and scroll, paced `type_text`, and native address and
-  tab-close calls. Start with an isolated profile and a fixed viewport. Call
+  checks, eased `move`, `click` and `wheel`, paced `type_text`, native tab
+  selection, and address and tab-close calls. Pass the actual scrollable
+  locator as `region` to `wheel` or `scroll_region` to `click`. Start with an
+  isolated profile and a fixed viewport. Call
   `track_focus(session_dir, native_controls=True)` after launching headed Chrome.
   Resolve links and check the expected origin and path before clicking. Verify
   the result after each click. On a feed, use the story title link and verify the
   article body when the outcome is to read the story. Pick a stable target or
   state how a live selection changes.
+- Compose Terminal actions with `TerminalWindow.open`, `command`, `type_text`,
+  `press` and `scroll`. Read the owned tab with `screen`, check its state with
+  `require` before input, and wait for the next visible state with `wait_for`.
+  Use `close` on cleanup once the foreground program exits. Have a demo-owned
+  program handle the session's `stopping` marker to support Stop while busy.
+  See `shared/terminal_demo.py` for the ordered action and screen checks.
 - Use `check` for read-only prerequisites, `prepare` for setup, `run` for a
   step and `cleanup` for owned resources. `preview` shows a completed view
   without repeating the action. An adapter can return `verify_route: true`
@@ -123,7 +137,10 @@ demio doctor WEB001
 demio run WEB001
 ```
 
-Replace `WEB001` with the actual scenario ID. Exercise Start, the visible
+Replace `WEB001` with the actual scenario ID. Rehearse Start and the first
+visible Forward in Presenter before implementing the whole route. Check the
+risky transitions against the live application while the scenario is still small.
+Then exercise the visible
 actions through the expected result, a detour, Back and Stop. Verify the
 app's state before advancing and check that the demo cleans up its own
 resources. Verify the live input in the target app's window. Report headless

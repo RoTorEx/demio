@@ -5,6 +5,14 @@
 - Include a local authoring guide in `demio init` with a manifest template,
   reference paths and acceptance checks for visible actions.
 - Include a reusable Chrome input module for new browser routes.
+- Add a Terminal menu rehearsal and shared blocks for owned Terminal windows,
+  visible commands, typing, navigation keys, scrolling, and screen checks.
+- Let a demo or scenario set typing, pointer, and scroll speed independently.
+  Show the effective speeds in Details.
+- Check desktop readiness before native preparation. Print the execution mode,
+  completed steps, and outcome when the run exits.
+- Share owned Chrome tab selection, region scrolling, and pre-click checks
+  across browser routes.
 
 ## [0.2.2] - 2026-11-26
 

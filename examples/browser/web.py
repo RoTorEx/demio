@@ -77,7 +77,7 @@ class Walkthrough:
         if self.native_chrome:
             if os.environ.get("DEMIO_INTERACTIVE_TERMINAL") == "1":
                 raise RuntimeError("Open this visible Chrome rehearsal with the presenter window.")
-            native_input("check")
+            native_input("desktop")
         self.playwright = sync_playwright().start()
         self.context = self.playwright.chromium.launch_persistent_context(
             str(Path(session) / "browser"),
@@ -244,15 +244,25 @@ class Walkthrough:
 
     def close_tabs(self):
         if self.native_chrome:
-            for page in self.context.pages:
+            while self.context.pages:
+                page = self.input.active_tab(self.context, self.owned_tabs())
                 with page.expect_event("close", timeout=10000):
                     native_input("close-tab", self.input.chrome_pid, page.title())
         else:
             self.context.close()
             self.context = None
 
+    def owned_tabs(self):
+        return [page for page in (self.page, self.data_tab) if page is not None]
+
+    def focus_page(self, page):
+        if self.native_chrome:
+            self.input.select_tab(self.context, self.owned_tabs(), page)
+        else:
+            page.bring_to_front()
+
     def section(self, fragment):
-        self.page.bring_to_front()
+        self.focus_page(self.page)
         if self.page.evaluate("location.href.split('#')[0]") != self.article:
             raise RuntimeError("Return to the expected Wikipedia article before selecting its section.")
         self.input.click(self.page, self.page.locator(f'a[href="{fragment}"]:visible').first)
@@ -272,7 +282,7 @@ class Walkthrough:
                 self.input.click(self.page, link, modifier="Meta" if sys.platform == "darwin" else "Control")
             self.data_tab = opened.value
             self.verify_page(self.data_tab, WIKIDATA, self.query)
-            self.data_tab.bring_to_front()
+            self.focus_page(self.data_tab)
         elif step == "return":
             self.section("#Biography")
             if self.context.pages != [self.page, self.data_tab]:
@@ -350,11 +360,11 @@ class Walkthrough:
             return  # A completed Close leaves the browser closed during cue review.
         self.input.verify_focus()
         if step == "data" and self.data_tab and not self.data_tab.is_closed():
-            self.data_tab.bring_to_front()
+            self.focus_page(self.data_tab)
         elif self.route == "navigation" and step in ("article", "return"):
             self.section("#Work" if step == "article" else "#Biography")
         elif not self.page.is_closed():
-            self.page.bring_to_front()
+            self.focus_page(self.page)
 
     def run(self, request):
         step = request["step"]
