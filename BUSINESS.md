@@ -223,6 +223,14 @@ presenter returns to Wikipedia search, the browser adapter can
 repeat the search and verify its suggestion. A successful check makes Forward
 available for the separate pending step.
 
+Native tab selection requires one owned browser window and checks the window
+under the pointer before clicking. Chrome can report a separate untitled
+accessibility surface alongside the focused browser window. That surface can
+remain open while the pointer clicks a tab in the focused browser window.
+During a tab transition, the helper gives Chrome's accessibility tree up to
+600 ms to report the expected tab count and exactly one selected tab. It
+rechecks the focused window before each retry.
+
 A dry run lets the presenter learn the narration before a real run. After Start,
 Demio asks the adapter to `rehearse` once (30 seconds, long enough for a browser to open) and
 then per step; an adapter that refuses or times out leaves the dry run as
