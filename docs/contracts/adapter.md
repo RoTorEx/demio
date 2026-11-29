@@ -97,8 +97,10 @@ consumes each completion. The two event kinds are shown below.
 The optional integer `progress_percent` runs from 0 to 100 and measures
 completed work within the current step. Report it when the adapter can measure
 that work, for example from completed input or verified milestones. Demio
-retains it through later text-only updates for the same operation and displays
-it as `Working (40%)`. A `done` reply still controls step completion.
+retains it through text-only updates for the same step and displays it with
+elapsed time as `Working (40% · 5 s)`. A `status` event can fill the indicator
+up to 99%. A successful `done` reply briefly shows 100% before the panel
+changes status. A step without a measured percentage shows only elapsed time.
 
 Set optional `"waiting": true` on a status event to display Waiting with this
 detail. An adapter can use this while polling an application result or waiting

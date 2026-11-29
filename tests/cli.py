@@ -41,6 +41,9 @@ for line in sys.stdin:
   for _ in range(2000):
    print(json.dumps({"id":r["id"],"event":"status","detail":"Reading progress"}))
   print(json.dumps({"id":r["id"],"event":"done","ok":True}),flush=True)
+ elif r["op"]=="run" and parameters.get("report_on_completion"):
+  print(json.dumps({"id":r["id"],"event":"status","progress_percent":95}))
+  print(json.dumps({"id":r["id"],"event":"done","ok":True}),flush=True)
  elif r["op"]=="run" and "delay" in parameters:
   print(json.dumps({"id":r["id"],"event":"status","waiting":True,"detail":"Interruptible operation in progress."}),flush=True)
   time.sleep(parameters["delay"])
@@ -48,11 +51,16 @@ for line in sys.stdin:
   print(json.dumps({"id":r["id"],"event":"done","ok":True}),flush=True)
  elif r["op"]=="run" and parameters.get("progress_probe"):
   print("ADAPTER-WORK",file=sys.stderr,flush=True)
-  if r["step"]=="measured":
-   for percent, marker in [(35,"next-percent"),(54,"finish-measured")]:
+  if r["step"] in ("measured", "failed"):
+   checkpoints = [(35,"next-percent"),(54,"final-percent"),(100,"finish-measured")]
+   if r["step"]=="failed": checkpoints = [(100,"fail-measured")]
+   for percent, marker in checkpoints:
     print(json.dumps({"id":r["id"],"event":"status","progress_percent":percent,"detail":"Measuring"}),flush=True)
     print(json.dumps({"id":r["id"],"event":"status","progress_percent":101,"detail":"Measuring"}),flush=True)
     while not Path(marker).exists(): time.sleep(.015)
+   if r["step"]=="failed":
+    print(json.dumps({"id":r["id"],"event":"done","ok":False,"error":"Verification failed"}),flush=True)
+    continue
   else:
    print(json.dumps({"id":r["id"],"event":"status","detail":"Unmeasured work"}),flush=True)
    while not (Path(r["session_dir"])/"stopping").exists(): time.sleep(.015)
@@ -214,6 +222,7 @@ for line in sys.stdin:
     data = json.loads(gated.read_text())
     data['intro'] = 'The rehearsal introduction.'
     data['steps'][0]['confirm'] = True
+    data['parameters'] = {'report_on_completion': True}
     gated.write_text(json.dumps(data))
     cli('register', str(gated))
     (root/'actions.log').write_text('')
@@ -227,7 +236,8 @@ for line in sys.stdin:
         wait_text('The rehearsal introduction.')
         assert not (root/'actions.log').read_text()
         os.write(master,b's');wait_text('Setup complete.')
-        os.write(master,b'\x1b[20~');wait_text('Awaiting confirmation')
+        os.write(master,b'\x1b[20~');wait_text('Step actions complete.')
+        os.write(master,b'c\x1b[20~');wait_text('Awaiting confirmation')
         os.write(master,b'\x1b[20~');time.sleep(.3)
         assert 'run:two' not in (root/'actions.log').read_text()
         os.write(master,b'c');wait_text('Step complete.')
@@ -293,7 +303,7 @@ for line in sys.stdin:
             os.close(master)
     # The percentage belongs to one operation. Stop restores the original
     # terminal even when its output mode does not translate LF to CRLF.
-    path=manifest('progress-probe',['measured','unmeasured'])
+    path=manifest('progress-probe',['measured','failed','unmeasured'])
     data=json.loads(path.read_text())
     data['parameters']={'progress_probe':True}
     for step in data['steps']:
@@ -323,18 +333,39 @@ for line in sys.stdin:
         expect_frame(lambda frame: frame['status']=='Ready')
         os.write(master,b'\x1b[20~')
         expect_frame(lambda frame: frame.get('progress_percent')==35)
+        expect_frame(lambda frame: frame.get('progress_percent')==35 and frame.get('elapsed_seconds',0)>=1)
         (root/'next-percent').touch()
         expect_frame(lambda frame: frame.get('progress_percent')==54)
+        (root/'final-percent').touch()
+        expect_frame(lambda frame: frame.get('progress_percent')==99)
         (root/'finish-measured').touch()
-        expect_frame(lambda frame: frame['detail']=='Step complete.')
+        expect_frame(lambda frame: frame['status']=='Working' and frame['step']=='1/3'
+                     and frame.get('progress_percent')==100 and frame.get('elapsed_seconds',0)>=1
+                     and frame['primary'] is None)
         os.write(master,b'\x1b[20~')
-        expect_frame(lambda frame: frame['detail']=='Unmeasured work' and 'progress_percent' not in frame)
+        expect_frame(lambda frame: frame['status']=='Ready' and frame['step']=='1/3'
+                     and 'progress_percent' not in frame and 'elapsed_seconds' not in frame)
+        assert 'run:failed' not in (root/'actions.log').read_text()
+        os.write(master,b'\x1b[20~')
+        expect_frame(lambda frame: frame['step']=='2/3' and frame.get('progress_percent')==99)
+        (root/'fail-measured').touch()
+        def failed_frame(frame):
+            assert frame.get('progress_percent') != 100
+            return frame['status']=='Step failed' and 'elapsed_seconds' not in frame
+        expect_frame(failed_frame)
+        os.write(master,b'c')
+        expect_frame(lambda frame: frame['status']=='Ready' and frame['step']=='2/3')
+        os.write(master,b'\x1b[20~')
+        expect_frame(lambda frame: frame['detail']=='Unmeasured work' and frame.get('elapsed_seconds')==0
+                     and 'progress_percent' not in frame)
+        expect_frame(lambda frame: frame['detail']=='Unmeasured work' and frame.get('elapsed_seconds',0)>=1
+                     and 'progress_percent' not in frame)
         os.write(master,b'q')
         assert interactive.wait(timeout=5)==0
         while select.select([master],[],[],0)[0]:
             terminal_output.extend(os.read(master,65536))
         assert termios.tcgetattr(slave)==settings
-        summary='\rTerminal · 1/2 · Stopped\r\n'.encode()
+        summary='\rTerminal · 2/3 · Stopped\r\n'.encode()
         assert terminal_output.index(b'\x1b[?1049l') < terminal_output.index(summary)
         assert b'ADAPTER-' not in terminal_output
     finally:

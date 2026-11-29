@@ -9,6 +9,7 @@ func send(_ command: String) { print(command); fflush(stdout) }
 struct PresenterFrame: Decodable {
     let status: String
     let progressPercent: Int?
+    let elapsedSeconds: UInt64?
     let channel: String
     let scenarioID: String
     let step: String
@@ -26,6 +27,7 @@ struct PresenterFrame: Decodable {
         case scenarioID = "scenario_id"
         case canPrevious = "can_previous"
         case progressPercent = "progress_percent"
+        case elapsedSeconds = "elapsed_seconds"
     }
 
     var heading: String { "\(channel) (\(scenarioID))" }
@@ -36,7 +38,13 @@ struct PresenterFrame: Decodable {
         switch status {
         case "Introduction": "Ready to start"
         case "Route changed": "Off route"
-        case "Working": progressPercent.map { "Working (\($0)%)" } ?? status
+        case "Working":
+            switch (progressPercent, elapsedSeconds) {
+            case let (percent?, seconds?): "Working (\(percent)% · \(seconds) s)"
+            case let (percent?, nil): "Working (\(percent)%)"
+            case let (nil, seconds?): "Working (\(seconds) s)"
+            case (nil, nil): status
+            }
         default: status
         }
     }
@@ -582,11 +590,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPop
         let stateSize = stateButton.frame.size
         let states: [(String, String?, Bool)] = [
             ("Introduction", "start", false), ("Preparing", nil, false),
+            ("Working", nil, false), ("Working", nil, false),
             ("Working", nil, false), ("Working", nil, false), ("Waiting", nil, false),
             ("Awaiting confirmation", "confirm", false), ("Step failed", "confirm", false),
             ("Outcome unknown", nil, false), ("Checking route", nil, false),
             ("Route changed", "restore", false), ("Restoring route", nil, false),
             ("Ready", "next", true), ("Finished", nil, true),
+        ]
+        let workingLabels: [(Int?, Int, String)] = [
+            (40, 5, "Working (40% · 5 s)"),
+            (40, 6, "Working (40% · 6 s)"),
+            (100, 6, "Working (100% · 6 s)"),
+            (nil, 0, "Working (0 s)"),
         ]
         for (index, (status, command, canGoBack)) in states.enumerated() {
             var state: [String: Any] = ["status": status, "channel": "Native check", "scenario_id": "native1", "step": "3/5",
@@ -595,11 +610,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPop
             if let command { state["primary"] = command }
             var progressLabel: String?
             if status == "Working" {
-                let percent = index == 2 ? 40 : 65
-                state["progress_percent"] = percent
-                progressLabel = "Working (\(percent)%)"
+                let (percent, seconds, label) = workingLabels[index - 2]
+                if let percent { state["progress_percent"] = percent }
+                state["elapsed_seconds"] = seconds
+                progressLabel = label
             } else if status == "Waiting" {
                 state["progress_percent"] = 65
+                state["elapsed_seconds"] = 7
                 progressLabel = "Waiting"
             }
             guard let data = try? JSONSerialization.data(withJSONObject: state) else { exit(13) }

@@ -52,6 +52,8 @@ struct Display<'a> {
     status: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     progress_percent: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    elapsed_seconds: Option<u64>,
     channel: &'a str,
     scenario_id: &'a str,
     step: String,
@@ -254,6 +256,7 @@ pub fn doctor(channel: &Channel, manifest: &Path, cancelled: &AtomicBool) -> Res
 const REHEARSE_PROBE_SECONDS: u64 = 30;
 const ROUTE_CHECK_INTERVAL: Duration = Duration::from_millis(500);
 const ROUTE_CHECK_TIMEOUT: u64 = 2;
+const STEP_COMPLETION_HOLD: Duration = Duration::from_millis(400);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
@@ -357,7 +360,11 @@ fn journal_action(action: Action, source: &str) {
 #[derive(Clone, Copy)]
 enum Work {
     Prepare,
-    Step { index: usize, execute: bool },
+    Step {
+        index: usize,
+        execute: bool,
+        started_at: Instant,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -391,6 +398,12 @@ enum Phase {
         review: Option<usize>,
     },
     Working(Work),
+    CompletingStep {
+        index: usize,
+        confirm: bool,
+        elapsed_seconds: u64,
+        visible_until: Option<Instant>,
+    },
     Confirm {
         index: usize,
         recovery: bool,
@@ -469,7 +482,7 @@ impl Presenter {
             Phase::RestoringRoute { .. } => "Restoring route",
             Phase::Working(Work::Prepare) => "Preparing",
             Phase::Working(_) if self.waiting => "Waiting",
-            Phase::Working(_) => "Working",
+            Phase::Working(_) | Phase::CompletingStep { .. } => "Working",
             Phase::Confirm { recovery: true, .. } => "Step failed",
             Phase::Confirm { .. } => "Awaiting confirmation",
             Phase::Blocked { status, .. } => status,
@@ -495,7 +508,9 @@ impl Presenter {
             | Phase::CheckingRoute
             | Phase::RouteChanged { .. }
             | Phase::RestoringRoute { .. } => self.position.view.or(Some(0)),
-            Phase::Working(Work::Step { index, .. }) | Phase::Confirm { index, .. } => Some(index),
+            Phase::Working(Work::Step { index, .. })
+            | Phase::CompletingStep { index, .. }
+            | Phase::Confirm { index, .. } => Some(index),
             Phase::Blocked { index, .. } => index,
             Phase::Introduction | Phase::Working(Work::Prepare) => None,
         }
@@ -509,7 +524,19 @@ impl Presenter {
         }
     }
 
-    fn display<'a>(&'a self, channel: &'a Channel) -> Display<'a> {
+    fn elapsed_seconds(&self) -> Option<u64> {
+        match self.phase {
+            Phase::Working(Work::Step { started_at, .. }) if !self.waiting => {
+                Some(started_at.elapsed().as_secs())
+            }
+            Phase::CompletingStep {
+                elapsed_seconds, ..
+            } => Some(elapsed_seconds),
+            _ => None,
+        }
+    }
+
+    fn display<'a>(&'a self, channel: &'a Channel, elapsed_seconds: Option<u64>) -> Display<'a> {
         let total = channel.steps.len();
         let status = self.status(total);
         let index = self.index();
@@ -522,11 +549,14 @@ impl Presenter {
         };
         Display {
             status,
-            progress_percent: if status == "Working" {
-                self.progress_percent
-            } else {
-                None
+            progress_percent: match self.phase {
+                Phase::CompletingStep { .. } => Some(100),
+                Phase::Working(Work::Step { .. }) if !self.waiting => {
+                    self.progress_percent.map(|percent| percent.min(99))
+                }
+                _ => None,
             },
+            elapsed_seconds,
             channel: &channel.name,
             scenario_id: &channel.id,
             step: format!("{}/{total}", index.map_or(0, |index| index + 1)),
@@ -700,8 +730,35 @@ impl Presenter {
             .context("Adapter unavailable")
             .and_then(|worker| worker.send(operation, Some(&step.id), step.timeout_seconds));
         match result {
-            Ok(()) => self.change(Phase::Working(Work::Step { index, execute }), detail),
+            Ok(()) => self.change(
+                Phase::Working(Work::Step {
+                    index,
+                    execute,
+                    started_at: Instant::now(),
+                }),
+                detail,
+            ),
             Err(error) => self.blocked(channel, Some(index), "Outcome unknown", error.to_string()),
+        }
+    }
+
+    fn show_step_result(
+        &mut self,
+        channel: &Channel,
+        worker: &Worker,
+        index: usize,
+        confirm: bool,
+    ) {
+        if confirm {
+            self.change(
+                Phase::Confirm {
+                    index,
+                    recovery: false,
+                },
+                "Check the required result, then confirm completion.",
+            );
+        } else {
+            self.prepare_forward(channel, worker);
         }
     }
 
@@ -741,7 +798,7 @@ impl Presenter {
                 self.blocked(channel, None, "Preparation failed", format!("{error:#}"));
                 journal(channel, &self.position, "PreparationError");
             }
-            (Work::Step { index, execute }, Err(error)) if self.dry => {
+            (Work::Step { index, execute, .. }, Err(error)) if self.dry => {
                 self.position.finish(index, execute);
                 self.rehearsal_windows = error.is::<Rejected>();
                 self.failure(
@@ -754,32 +811,39 @@ impl Presenter {
             (
                 Work::Step {
                     index,
-                    execute: true,
+                    execute,
+                    started_at,
                 },
                 Ok(_),
-            ) if !self.dry && channel.steps[index].confirm => {
-                self.change(
-                    Phase::Confirm {
-                        index,
-                        recovery: false,
-                    },
-                    "Check the required result, then confirm completion.",
-                );
-            }
-            (Work::Step { index, execute }, Ok(_)) => {
-                self.position.finish(index, execute);
-                if !self.dry {
-                    journal(
-                        channel,
-                        &self.position,
-                        if self.position.completed == total {
-                            "Finished"
-                        } else {
-                            "Ready"
-                        },
-                    );
+            ) => {
+                let confirm = !self.dry && execute && channel.steps[index].confirm;
+                if !confirm {
+                    self.position.finish(index, execute);
+                    if !self.dry {
+                        journal(
+                            channel,
+                            &self.position,
+                            if self.position.completed == total {
+                                "Finished"
+                            } else {
+                                "Ready"
+                            },
+                        );
+                    }
                 }
-                self.prepare_forward(channel, worker);
+                if self.progress_percent.is_some() {
+                    self.change(
+                        Phase::CompletingStep {
+                            index,
+                            confirm,
+                            elapsed_seconds: started_at.elapsed().as_secs(),
+                            visible_until: None,
+                        },
+                        "Step actions complete.",
+                    );
+                } else {
+                    self.show_step_result(channel, worker, index, confirm);
+                }
             }
             (Work::Step { index, .. }, Err(error))
                 if self.guarded && error.is::<RouteChanged>() =>
@@ -799,6 +863,7 @@ impl Presenter {
                 Work::Step {
                     index,
                     execute: true,
+                    ..
                 },
                 Err(error),
             ) if error.is::<Rejected>() => {
@@ -1014,7 +1079,7 @@ pub fn run(
     let scratch = checked_start(&channel, Scratch::new())?;
     let panel_path = scratch.0.join("panel.json");
     let mut presenter = Presenter::new(dry);
-    let initial = presenter.display(&channel);
+    let initial = presenter.display(&channel, None);
     let (input_tx, input_rx) = mpsc::channel();
     let (panel, screen) = checked_start(
         &channel,
@@ -1032,18 +1097,24 @@ pub fn run(
     )?;
     let mut worker: Option<Worker> = None;
     let mut drawn_generation = presenter.generation;
+    let mut drawn_elapsed = None;
     let mut progress_changed = false;
     let mut percent_changed = false;
     let mut stop_source = None;
     while !cancelled.load(Ordering::Relaxed) {
         let redraw_terminal = progress_changed || drawn_generation != presenter.generation;
-        if redraw_terminal || percent_changed {
-            let frame = presenter.display(&channel);
+        let elapsed_seconds = presenter.elapsed_seconds();
+        if redraw_terminal || percent_changed || drawn_elapsed != elapsed_seconds {
+            let frame = presenter.display(&channel, elapsed_seconds);
             atomic_write(&panel_path, &serde_json::to_vec(&frame)?)?;
             if redraw_terminal {
                 paint(&terminal_text(&terminal_name, &frame), theme)?;
             }
+            if let Phase::CompletingStep { visible_until, .. } = &mut presenter.phase {
+                visible_until.get_or_insert_with(|| Instant::now() + STEP_COMPLETION_HOLD);
+            }
             drawn_generation = presenter.generation;
+            drawn_elapsed = elapsed_seconds;
             progress_changed = false;
             percent_changed = false;
         }
@@ -1061,6 +1132,14 @@ pub fn run(
             }
             None => None,
         };
+        if let Phase::CompletingStep {
+            visible_until: Some(until),
+            ..
+        } = presenter.phase
+            && Instant::now() < until
+        {
+            continue;
+        }
         if presenter.deadline.is_some_and(|end| Instant::now() >= end) {
             let in_flight = presenter.may_have_pending_operation();
             presenter.deadline = None;
@@ -1178,6 +1257,12 @@ pub fn run(
             continue;
         }
         if let Some(worker) = &worker {
+            if let Phase::CompletingStep { index, confirm, .. } = presenter.phase {
+                presenter.show_step_result(&channel, worker, index, confirm);
+                continue;
+            }
+            // Check for completion before taking the last status for this operation.
+            let event = worker.events.try_recv();
             if let (Phase::Working(_), Some(progress)) = (&presenter.phase, worker.take_progress())
             {
                 progress_changed =
@@ -1187,13 +1272,11 @@ pub fn run(
                 presenter.waiting = progress.waiting;
                 presenter.progress_percent = progress.percent;
             }
-            while let Ok(event) = worker.events.try_recv() {
-                if let Event::Done(result) = event {
-                    if let Some(check) = presenter.route_check.take() {
-                        presenter.finish_route_check(&channel, worker, check, result);
-                    } else if let Phase::Working(work) = presenter.phase {
-                        presenter.finish_work(&channel, worker, work, result);
-                    }
+            if let Ok(Event::Done(result)) = event {
+                if let Some(check) = presenter.route_check.take() {
+                    presenter.finish_route_check(&channel, worker, check, result);
+                } else if let Phase::Working(work) = presenter.phase {
+                    presenter.finish_work(&channel, worker, work, result);
                 }
             }
             let monitor_due = presenter.monitor_route

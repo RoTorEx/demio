@@ -193,11 +193,14 @@ Changing the range affects readability and control bounds.
 Global F7/F9 are available while the helper is alive; there is no hide toggle.
 
 Next executes the next uncompleted step once. Back and forward navigation
-through completed steps invoke read-only preview. The adapter can report
-progress and waiting detail. A measured percentage belongs to the active step.
-The panel shows it while that step is Working and clears it at the next operation.
-Next is blocked while the adapter is working or
-waiting. Confirm completion accepts an explicitly gated step, or a reported
+through completed steps invoke read-only preview. The panel shows the elapsed
+time of the current step while Working and includes a percentage when the
+adapter reports measured progress. The clock starts with each operation and
+updates in whole seconds. A successful measured operation shows 100% for
+about 400 ms so the final value is readable before the status changes.
+Stop remains available during that pause. Next is blocked while the adapter is
+working or waiting and while the panel shows 100%. Confirm completion accepts
+an explicitly gated step, or a reported
 failure after the presenter has verified completion manually. The presenter then
 advances with a separate Next. Timeout, lost transport and invalid replies lock
 the session with unknown outcome for inspection and stopping. Each new run
