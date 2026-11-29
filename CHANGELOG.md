@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Allow tab selection when Chrome reports an auxiliary accessibility surface
+  and check that the pointer still hits the owned browser window.
+- Let Chrome publish its updated tab selection after a tab opens or closes.
 - Bundle the extended Apollo 11 and USGS Tohoku rehearsals with `demio init`.
 - Apply the same owned-tab, verified-result and cue-review behavior to the short
   browser and Terminal rehearsals.

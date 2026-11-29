@@ -67,7 +67,9 @@ enum NativeInput {
                 guard tabs.count == number else {
                     throw InputFailure(message: "The expected tab is unavailable in Chrome.", offRoute: true)
                 }
-                try target.click(tabs[number - 1])
+                try target.click(tabs[number - 1], requireWindowHit: true) {
+                    try target.verifySingleWindow()
+                }
             } else {
                 try target.verifySingleWindow()
                 try target.key(CGKeyCode(kVK_ANSI_J), flags: [.maskCommand, .maskShift])
@@ -231,7 +233,13 @@ private struct ActiveWindow {
 
     func verifySingleWindow() throws {
         guard let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement],
-              windows.count == 1, CFEqual(windows[0], window) else {
+              windows.contains(where: { CFEqual($0, window) }),
+              windows.allSatisfy({ candidate in
+                  if CFEqual(candidate, window) { return true }
+                  // Chrome can expose an untitled auxiliary surface beside its browser window.
+                  return attribute(candidate, kAXSubroleAttribute) as? String == kAXUnknownSubrole &&
+                      attribute(candidate, kAXTitleAttribute) as? String == ""
+              }) else {
             throw InputFailure(message: "Return to the single owned Chrome window.", offRoute: true)
         }
     }
@@ -278,13 +286,19 @@ private struct ActiveWindow {
     }
 
     func selectedChromeTab(count: Int) throws -> (index: Int, names: [String]) {
-        let tabs = chromeTabs(limit: count + 1)
-        let selected = tabs.indices.filter { attribute(tabs[$0], kAXSelectedAttribute) as? Bool == true }
-        guard tabs.count == count, selected.count == 1 else {
-            throw InputFailure(message: "Keep only the owned Chrome tabs in their original order.", offRoute: true)
+        for attempt in 0...5 {
+            if attempt > 0 {
+                // The selected tab can lag behind Chrome's page-open and page-close events.
+                Thread.sleep(forTimeInterval: 0.12)
+                try verify()
+            }
+            let tabs = chromeTabs(limit: count + 1)
+            let selected = tabs.indices.filter { attribute(tabs[$0], kAXSelectedAttribute) as? Bool == true }
+            if tabs.count == count, selected.count == 1, let index = selected.first {
+                return (index + 1, names(of: tabs[index]))
+            }
         }
-        let index = selected[0]
-        return (index + 1, names(of: tabs[index]))
+        throw InputFailure(message: "Keep only the owned Chrome tabs in their original order.", offRoute: true)
     }
 
     func chromeAddressBar() throws -> AXUIElement {
@@ -370,13 +384,14 @@ private struct ActiveWindow {
         }
     }
 
-    func click(_ control: AXUIElement, beforePress: () throws -> Void = {}) throws {
+    func click(_ control: AXUIElement, requireWindowHit: Bool = false,
+               beforePress: () throws -> Void = {}) throws {
         for _ in 0..<2 {
             let position = try center(of: control)
             try move(to: position)
             try verify()
             guard try bounds(of: control).contains(position) else { continue }
-            try verifyPointer(at: position)
+            try verifyPointer(at: position, requireWindowHit: requireWindowHit)
             try beforePress()
             for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
                 guard let event = CGEvent(mouseEventSource: source, mouseType: kind,
@@ -392,13 +407,17 @@ private struct ActiveWindow {
         throw InputFailure(message: "The rehearsal control moved. Return to it before continuing.", offRoute: true)
     }
 
-    private func verifyPointer(at position: CGPoint) throws {
+    private func verifyPointer(at position: CGPoint, requireWindowHit: Bool = false) throws {
         var hit: AXUIElement?
         var hitPID: pid_t = 0
         let system = AXUIElementCreateSystemWide()
         guard AXUIElementCopyElementAtPosition(system, Float(position.x), Float(position.y), &hit) == .success,
               let hit, AXUIElementGetPid(hit, &hitPID) == .success, hitPID == pid else {
             throw InputFailure(message: "Uncover the rehearsal control before continuing.", offRoute: true)
+        }
+        if requireWindowHit, !CFEqual(hit, window),
+           elementAttribute(hit, kAXWindowAttribute).map({ CFEqual($0, window) }) != true {
+            throw InputFailure(message: "Uncover the tab in the rehearsal Chrome window, then choose Check route.", offRoute: true)
         }
     }
 
