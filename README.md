@@ -204,7 +204,7 @@ with the legacy flag set. [ScreenCaptureKit capture filters](https://developer.a
 
 ## Rehearsals
 
-Use `demio init` in a fresh directory to generate the seven recommended
+Use `demio init` in a fresh directory to generate the nine recommended
 rehearsals and their adapters. Use them as models for new demos and groups.
 Use `shared/terminal_input.py` for Terminal actions and `shared/browser_input.py`
 for Chrome actions. Set `input.typing_speed`, `input.pointer_speed` and
@@ -225,11 +225,18 @@ Wikipedia's table of contents to reach Career and research.
 **IANA download, timer and confirmation** waits for and verifies a published
 archive.
 
+Two longer examples use the same setup and presenter controls. **Apollo 11 ·
+Aldrin photo to NASA record** traces the photo through four tabs and asks you to
+compare its identifier across Commons and NASA. **Tohoku earthquake · catalog,
+ShakeMap and CSV** follows the USGS event across four tabs and asks you to
+confirm the verified CSV. Both use live public pages without an account. See the
+[step-by-step checks for both long routes](examples/browser/README.md#extended-rehearsals).
+
 ```sh
 demio init ~/.toolbelt/demio/demos/my-demo
 cd ~/.toolbelt/demio/demos/my-demo
 python3 -m venv .venv
-.venv/bin/python -m pip install playwright==1.63.0
+.venv/bin/python -m pip install -r requirements.txt
 demio validate demo.json
 demio register demo.json
 demio list

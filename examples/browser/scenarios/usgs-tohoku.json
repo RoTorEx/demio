@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "id": "TOH911",
+  "created_at": "2026-11-26T21:36:55+01:00",
+  "development_tokens": {
+    "input": 2524037,
+    "cached_input": 2413312,
+    "output": 44188,
+    "basis": "measured"
+  },
+  "name": "Tohoku earthquake · catalog, ShakeMap and CSV",
+  "type": "browser",
+  "description": "Find the single M9.1 Tohoku event in the live USGS catalog, explore its ShakeMap and verify the matching export.",
+  "intro": "We will follow the March 11, 2011 Tohoku earthquake from the USGS catalog to its ShakeMap and the downloaded record.",
+  "steps": [
+    {
+      "id": "open-catalog",
+      "title": "Open the USGS catalog",
+      "role": "Presenter",
+      "say": "I type the USGS catalog address into Chrome."
+    },
+    {
+      "id": "enter-start",
+      "title": "Enter the UTC start",
+      "role": "Presenter",
+      "say": "I enter midnight UTC on March 11, 2011."
+    },
+    {
+      "id": "enter-end",
+      "title": "Enter the UTC end",
+      "role": "Presenter",
+      "say": "I end the search at midnight UTC on March 12."
+    },
+    {
+      "id": "enter-magnitude",
+      "title": "Set minimum magnitude 8",
+      "role": "Presenter",
+      "say": "I set the minimum magnitude to 8."
+    },
+    {
+      "id": "show-map-output",
+      "title": "Show Map and List",
+      "role": "Presenter",
+      "say": "I open Output Options and show that Map and List is selected."
+    },
+    {
+      "id": "search-map",
+      "title": "Search the live catalog",
+      "role": "Presenter",
+      "say": "I submit the search and wait for the matching earthquake in Map and List.",
+      "wait": "Wait for the live Map and List result."
+    },
+    {
+      "id": "open-event",
+      "title": "Open Tohoku in tab two",
+      "role": "Presenter",
+      "say": "I open the matching Tohoku event in a second tab."
+    },
+    {
+      "id": "verify-event",
+      "title": "Verify the official M9.1 record",
+      "role": "Presenter",
+      "say": "This is the magnitude 9.1 Tohoku earthquake. Demio checks the official event ID."
+    },
+    {
+      "id": "open-origin",
+      "title": "Open Origin",
+      "role": "Presenter",
+      "say": "I click Origin to find the recorded time and coordinates."
+    },
+    {
+      "id": "verify-origin",
+      "title": "Read the Origin details",
+      "role": "Presenter",
+      "say": "The record shows 05:46:24 UTC, 38.297 degrees north and 142.373 degrees east."
+    },
+    {
+      "id": "open-shakemap",
+      "title": "Open ShakeMap in tab three",
+      "role": "Presenter",
+      "say": "I open the event's ShakeMap in a third tab."
+    },
+    {
+      "id": "load-interactive",
+      "title": "Load the interactive ShakeMap",
+      "role": "Presenter",
+      "say": "I show the interactive map for this earthquake and wait for it to render.",
+      "wait": "Wait for the interactive map and its zoom controls."
+    },
+    {
+      "id": "zoom-map",
+      "title": "Zoom the ShakeMap",
+      "role": "Presenter",
+      "say": "I click the map's zoom control and watch the view change."
+    },
+    {
+      "id": "show-legend",
+      "title": "Show the shaking intensity legend",
+      "role": "Presenter",
+      "say": "I show how the legend relates each color to shaking intensity."
+    },
+    {
+      "id": "select-catalog",
+      "title": "Switch to the catalog results",
+      "role": "Presenter",
+      "say": "I return to the first tab, where the catalog results are still open."
+    },
+    {
+      "id": "return-form",
+      "title": "Go back to the query form",
+      "role": "Presenter",
+      "say": "In the map settings I choose Modify current search to reopen the same query."
+    },
+    {
+      "id": "check-query",
+      "title": "Verify the original query",
+      "role": "Presenter",
+      "say": "I check both UTC dates and minimum magnitude 8 before exporting."
+    },
+    {
+      "id": "show-csv-output",
+      "title": "Show the CSV output option",
+      "role": "Presenter",
+      "say": "I open Output Options again to reveal CSV."
+    },
+    {
+      "id": "select-csv",
+      "title": "Select CSV",
+      "role": "Presenter",
+      "say": "I select CSV for the same dates and magnitude."
+    },
+    {
+      "id": "export-csv",
+      "title": "Submit the CSV export once",
+      "role": "Presenter",
+      "say": "I click Search once to request the CSV."
+    },
+    {
+      "id": "await-csv",
+      "title": "Wait for the completed export",
+      "role": "Presenter",
+      "say": "I wait for Chrome to finish delivering the file.",
+      "wait": "Wait for Chrome to report completion and for the file to exist."
+    },
+    {
+      "id": "open-downloads",
+      "title": "Open Chrome Downloads",
+      "role": "Presenter",
+      "say": "I open Chrome Downloads in its own tab and show the finished file."
+    },
+    {
+      "id": "verify-csv",
+      "title": "Verify the downloaded Tohoku row",
+      "role": "Presenter",
+      "say": "The CSV has one record. Demio checks the header, the exact event ID and magnitude 9.1."
+    },
+    {
+      "id": "confirm-match",
+      "title": "Confirm the event and export match",
+      "role": "Presenter",
+      "say": "I return to the official event tab and compare its label with the verified export. <Confirm the match>",
+      "wait": "Compare the Tohoku M9.1 event with the verified CSV row, then choose Confirm completion.",
+      "confirm": true
+    },
+    {
+      "id": "show-preserved-query",
+      "title": "Return to the preserved query",
+      "role": "Presenter",
+      "say": "I show the original dates and minimum magnitude in the catalog tab."
+    },
+    {
+      "id": "close-owned-tabs",
+      "title": "Close the four demo tabs",
+      "role": "Presenter",
+      "say": "I click the Chrome tab close controls and verify that the demo window closes."
+    }
+  ],
+  "adapter": [
+    ".venv/bin/python",
+    "-B",
+    "-u",
+    "shared/usgs.py"
+  ]
+}

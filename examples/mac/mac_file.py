@@ -15,6 +15,7 @@ FIRST = "Demio file walkthrough\n"
 SECOND = "Checked in Terminal.\n"
 GREETING = "Hello Demio :D\n"
 COMMAND_PAUSE_SECONDS = 1
+REQUIRED_CONTENTS = {"empty": "", "write": "", "read": GREETING, "append": FIRST, "open": FIRST + SECOND}
 
 
 def identity(path):
@@ -46,8 +47,23 @@ class Walkthrough:
             raise RuntimeError("The sample file already exists.")
         self.terminal.open()
 
-    def check_window(self):
+    def verify(self, step):
         self.terminal.require(idle=True)
+        if step in ("create", "touch") and (self.path.exists() or self.path.is_symlink()):
+            raise RouteChanged("The sample path is occupied. Stop and start a fresh run.")
+        if step in REQUIRED_CONTENTS and not self.matches_sample(REQUIRED_CONTENTS[step]):
+            raise RouteChanged("The owned sample file changed. Restore its expected contents, or start a fresh run.")
+
+    def matches_sample(self, text):
+        if not self.path.is_file() or self.path.is_symlink():
+            return False
+        try:
+            if identity(self.path) != self.owned:
+                return False
+            with self.path.open(encoding="utf-8") as sample:
+                return sample.read(len(text) + 1) == text
+        except (OSError, UnicodeError):
+            return False
 
     def command(self, text, click=False):
         self.terminal.command(text, click=click)
@@ -98,6 +114,7 @@ class Walkthrough:
         raise RuntimeError("Terminal did not produce the expected sample file contents.")
 
     def run(self, step):
+        self.verify(step)
         if step == "cd":
             self.change_directory()
         elif step == "touch":
@@ -125,13 +142,6 @@ class Walkthrough:
     def open_document(self):
         subprocess.run(["/usr/bin/open", "-a", "TextEdit", str(self.path)], check=True, timeout=10)
 
-    def preview(self, step):
-        if step == "open":
-            self.read_expected(FIRST + SECOND)
-            self.open_document()
-        else:
-            self.terminal.focus()
-
     def cleanup(self):
         self.terminal.close()
 
@@ -149,11 +159,11 @@ def main():
                 walkthrough.prepare()
                 reply.update(verify_route=True, monitor_route=False)
             elif operation == "verify":
-                walkthrough.check_window()
+                walkthrough.verify(request["step"])
             elif operation == "run":
                 walkthrough.run(request["step"])
             elif operation == "preview":
-                walkthrough.preview(request["step"])
+                pass  # Reviewing a cue leaves the shell and sample file in place.
             elif operation == "cleanup":
                 walkthrough.cleanup()
             else:

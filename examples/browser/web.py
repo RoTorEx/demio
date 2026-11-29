@@ -14,8 +14,10 @@ WIKIPEDIA = "https://www.wikipedia.org/"
 WIKI_ARTICLES = "https://en.wikipedia.org/wiki/"
 DEFAULT_QUERY = "Ada Lovelace"
 WIKIDATA = "https://www.wikidata.org/wiki/Q7259"
+WIKIDATA_LINKS = {WIKIDATA, "https://www.wikidata.org/wiki/Special:EntityPage/Q7259"}
 TIME_ZONES = "https://www.iana.org/time-zones"
 RELEASES = "https://www.iana.org/time-zones/releases"
+ARCHIVES = "https://data.iana.org/time-zones/releases"
 
 
 def article_url(title):
@@ -54,7 +56,10 @@ class Walkthrough:
         self.playwright = self.context = self.page = self.data_tab = None
 
     def check(self):
-        from playwright.sync_api import sync_playwright
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as error:
+            raise RuntimeError("Install the pinned Playwright dependency from requirements.txt (see README).") from error
 
         if self.headless:
             with sync_playwright() as probe:
@@ -72,12 +77,13 @@ class Walkthrough:
         expect(page.locator("h1")).to_contain_text(heading, timeout=10000)
 
     def prepare(self, session):
-        from playwright.sync_api import sync_playwright
-
         if self.native_chrome:
             if os.environ.get("DEMIO_INTERACTIVE_TERMINAL") == "1":
                 raise RuntimeError("Open this visible Chrome rehearsal with the presenter window.")
             native_input("desktop")
+        self.check()
+        from playwright.sync_api import sync_playwright
+
         self.playwright = sync_playwright().start()
         self.context = self.playwright.chromium.launch_persistent_context(
             str(Path(session) / "browser"),
@@ -86,10 +92,13 @@ class Walkthrough:
             viewport={"width": 1280, "height": 800},
             locale="en-US",
             color_scheme="light",
-            args=["--lang=en-US"] if self.native_chrome else None,
+            args=["--lang=en-US", "--window-size=1280,900", "--disable-sync", "--no-first-run"]
+            if self.native_chrome else None,
         )
         self.context.set_default_timeout(10000)
         self.input.track_focus(session, self.native_chrome)
+        if self.visible_chrome and (len(self.context.pages) != 1 or self.context.pages[0].url not in BLANK_TABS):
+            raise RouteChanged("Start expected one empty tab in the isolated Chrome profile.")
         self.page = self.context.pages[0]
         if not self.visible_chrome:
             self.open_site()
@@ -133,22 +142,15 @@ class Walkthrough:
             if step == "close" and self.page.is_closed():
                 # The first click may already have closed Wikipedia in this step.
                 page, tabs, url = self.data_tab, [self.data_tab], WIKIDATA
-            elif step == "return":
+            elif step == "return" or (step == "data" and self.data_tab is not None):
                 page = self.data_tab
-                # A presenter may have opened Wikidata manually after a failed step.
-                if page is None or page.is_closed():
-                    open_tabs = self.context.pages
-                    if len(open_tabs) == 2 and open_tabs[0] == self.page:
-                        page = open_tabs[1]
                 tabs.append(page)
+                url = WIKIDATA
             elif step == "close":
                 tabs.append(self.data_tab)
                 url = self.article + "#Biography"
-        elif step == "close":
-            url = (
-                self.link_url or self.article + self.section_fragment
-                if self.route == "article" else self.article + "#Work"
-            )
+        if step == "close":
+            url = self.close_view(page)
         if url is None:
             raise RuntimeError(f"No route defined for {step}.")
         if not self.context or not page or page.is_closed():
@@ -169,10 +171,14 @@ class Walkthrough:
         # The browser round trip above delivers queued tab changes to Playwright.
         if any(not tab or tab.is_closed() for tab in tabs):
             raise RouteChanged("A rehearsal tab was closed. Stop and start a fresh run.")
-        if self.context.pages != tabs:
-            raise RouteChanged("Close extra tabs in the rehearsal window.")
-        if self.route == "navigation" and step == "return" and self.page.url.split("#", 1)[0] != self.article:
-            raise RouteChanged(f"Return the first tab to {self.query}'s article, then select Wikidata.")
+        self.input.owned_tabs(self.context, tabs)
+        if self.native_chrome and len(tabs) > 1:
+            visible = self.input.active_tab(self.context, tabs) is page
+        if self.route == "navigation" and page is self.data_tab and len(tabs) == 2:
+            if self.page.url != self.article + "#Work":
+                raise RouteChanged(f"Return the first tab to Work in {self.query}'s article, then select Wikidata.")
+        if self.route == "navigation" and step == "close" and len(tabs) == 2 and self.data_tab.url != WIKIDATA:
+            raise RouteChanged("Restore the Ada Lovelace item in the second tab, then choose Check route.")
         if current != url and not (step == "open-site" and current in BLANK_TABS):
             name = self.view_names.get(url, f"IANA release {self.parameters.get('release')}")
             raise RouteChanged(f"Return to {name} in the rehearsal tab.")
@@ -180,8 +186,6 @@ class Walkthrough:
             raise RouteChanged("Return to the rehearsal tab in Chrome.")
         if step in ("search", "open-article") and query is None:
             raise RouteChanged("Reload the Wikipedia search page.")
-        if self.route == "navigation" and step == "return":
-            self.data_tab = page
         return focused, query, result
 
     def verify_route(self, step):
@@ -197,6 +201,9 @@ class Walkthrough:
                 raise RouteChanged("Select Check route to repeat the Wikipedia search.")
 
     def restore_route(self, step):
+        if step == "data" and self.data_tab is not None and not self.data_tab.is_closed():
+            self.verify_page(self.data_tab, WIKIDATA, self.query)
+            self.focus_page(self.data_tab)
         if step != "open-article":
             self.verify_route(step)
             return
@@ -236,8 +243,17 @@ class Walkthrough:
             report(100)
 
     def open_article(self):
-        self.input.click(self.page, self.result_link())
+        self.click_link(self.result_link(), {self.article})
         self.verify_page(self.page, self.article, self.query)
+
+    def click_link(self, link, allowed, *, modifier=None):
+        def check_link():
+            tabs = self.input.owned_tabs(self.context, self.owned_tabs())
+            if self.native_chrome and len(tabs) > 1 and self.input.active_tab(self.context, tabs) is not self.page:
+                raise RouteChanged("Return to the expected Chrome tab, then choose Check route.")
+            if link.evaluate("a => a.href") not in allowed:
+                raise RouteChanged("The expected link leads to a different page. Restore the reference view.")
+        self.input.click(self.page, link, modifier=modifier, before_click=check_link)
 
     def follow_article(self, request):
         if not self.link_url:
@@ -246,19 +262,35 @@ class Walkthrough:
         relative_path = "." + article_path.removeprefix("/wiki")
         selectors = [f'a[href="{path}"]:visible' for path in (article_path, relative_path, self.link_url)]
         link = self.page.locator(", ".join(selectors)).first
+        self.click_link(link, {self.link_url})
         respond(request, "status", waiting=True, detail=f"Waiting for {self.link_title} to open.")
-        self.input.click(self.page, link)
         self.verify_page(self.page, self.link_url, self.link_title)
 
     def close_tabs(self):
         if self.native_chrome:
             while self.context.pages:
                 page = self.input.active_tab(self.context, self.owned_tabs())
+                if page.url != self.close_view(page):
+                    raise RouteChanged("Restore the expected page in the selected tab before closing it.")
+                title = page.title()
+                if not title.strip():
+                    raise RouteChanged("Wait for the selected tab's title, then choose Check route.")
                 with page.expect_event("close", timeout=10000):
-                    native_input("close-tab", self.input.chrome_pid, page.title())
+                    native_input("close-tab", self.input.chrome_pid, title)
         else:
             self.context.close()
             self.context = None
+
+    def close_view(self, page):
+        if page is not None and page is self.data_tab:
+            return WIKIDATA
+        if self.route == "download":
+            return RELEASES
+        if self.route == "navigation":
+            return self.article + "#Biography"
+        if self.route == "article":
+            return self.link_url or self.article + self.section_fragment
+        return self.article + "#Work"
 
     def owned_tabs(self):
         return [page for page in (self.page, self.data_tab) if page is not None]
@@ -273,28 +305,34 @@ class Walkthrough:
         self.focus_page(self.page)
         if self.page.evaluate("location.href.split('#')[0]") != self.article:
             raise RuntimeError("Return to the expected Wikipedia article before selecting its section.")
-        self.input.click(self.page, self.page.locator(f'a[href="{fragment}"]:visible').first)
+        self.click_link(self.page.locator(f'a[href="{fragment}"]:visible').first, {self.article + fragment})
         self.page.locator(fragment).wait_for(state="visible", timeout=10000)
         self.page.wait_for_url(self.article + fragment, timeout=10000)
 
-    def navigation(self, step):
+    def navigation(self, request):
+        step = request["step"]
         if step == "article":
             self.section("#Work")
             self.input.wheel(self.page, 800)
         elif step == "data":
-            link = self.page.locator("#t-wikibase a")
-            if not link.is_visible():
-                self.input.click(self.page, self.page.locator("#toc-mw-content-text a"))
-                self.input.click(self.page, self.page.locator("#vector-page-tools-dropdown-checkbox"))
-            with self.context.expect_page() as opened:
-                self.input.click(self.page, link, modifier="Meta" if sys.platform == "darwin" else "Control")
-            self.data_tab = opened.value
+            if self.data_tab is None:
+                link = self.page.locator("#t-wikibase a").first
+                if not link.is_visible():
+                    tools = self.page.locator("#vector-page-tools-dropdown-checkbox")
+                    if not tools.count() or not tools.bounding_box():
+                        tools = self.page.locator("#vector-page-tools-dropdown-label")
+                    self.input.click(self.page, tools)
+                    link.wait_for(state="visible")
+                with self.context.expect_page() as opened:
+                    self.click_link(link, WIKIDATA_LINKS, modifier="Meta" if sys.platform == "darwin" else "Control")
+                self.data_tab = opened.value
+            respond(request, "status", waiting=True, detail="Waiting for the verified Ada Lovelace item in Wikidata.")
             self.verify_page(self.data_tab, WIKIDATA, self.query)
             self.focus_page(self.data_tab)
+            self.verify_route(step)
         elif step == "return":
             self.section("#Biography")
-            if self.context.pages != [self.page, self.data_tab]:
-                raise RuntimeError("The two expected walkthrough tabs are no longer available.")
+            self.verify_route("close")
         else:
             raise RuntimeError(f"Unknown navigation step: {step}")
 
@@ -304,26 +342,30 @@ class Walkthrough:
         release = self.parameters["release"]
         step = request["step"]
         if step == "release-history":
-            self.input.click(self.page, self.page.get_by_role("link", name="Release History", exact=False))
+            self.click_link(self.page.get_by_role("link", name="Release History", exact=False), {RELEASES})
             self.verify_page(self.page, RELEASES, "Time Zone Database Releases")
         elif step == "release":
-            self.input.click(self.page, self.page.get_by_role("link", name=release, exact=True))
+            self.click_link(self.page.get_by_role("link", name=release, exact=True), {f"{RELEASES}/{release}"})
+            self.page.wait_for_url(f"{RELEASES}/{release}", wait_until="domcontentloaded", timeout=25000)
             expect(self.page.locator("h1")).to_contain_text(f"Time Zone Database Release {release}")
         elif step == "timer":
             deadline = time.monotonic() + 3
             for seconds in (3, 2, 1):
+                self.input.verify_focus()
                 respond(request, "status", waiting=True, detail=f"Reading time: {seconds} s left.")
                 time.sleep(max(0, deadline - time.monotonic() - seconds + 1))
         elif step == "download":
             name = f"tzdata{release}.tar.gz"
-            respond(request, "status", waiting=True, detail=f"Waiting for the official {name} download.")
-            with self.page.expect_download(timeout=25000) as completed:
-                self.input.click(self.page, self.page.get_by_role("link", name=name, exact=True))
-            download = completed.value
-            if download.suggested_filename != name:
-                raise RuntimeError("The browser downloaded a different file.")
             path = Path(request["session_dir"]) / name
-            download.save_as(path)
+            expected_url = f"{ARCHIVES}/{name}"
+            if not path.exists():
+                respond(request, "status", waiting=True, detail=f"Waiting for the official {name} download.")
+                with self.page.expect_download(timeout=25000) as completed:
+                    self.click_link(self.page.get_by_role("link", name=name, exact=True), {expected_url})
+                download = completed.value
+                if download.suggested_filename != name or download.url != expected_url:
+                    raise RuntimeError("The browser downloaded a different file or source.")
+                download.save_as(path)
             with tarfile.open(path, "r:gz") as archive:
                 version = archive.extractfile("version")
                 if version is None or version.read(32).decode().strip() != release:
@@ -334,7 +376,7 @@ class Walkthrough:
             breadcrumb = self.page.locator('a[href="/time-zones/releases"]').filter(
                 has_text="Time Zone Database Releases"
             )
-            self.input.click(self.page, breadcrumb)
+            self.click_link(breadcrumb, {RELEASES})
             self.verify_page(self.page, RELEASES, "Time Zone Database Releases")
         else:
             raise RuntimeError(f"Unknown download step: {step}")
@@ -363,17 +405,6 @@ class Walkthrough:
         else:
             raise RuntimeError(f"Unknown article step: {step}")
 
-    def preview(self, step):
-        if not self.context or self.page.is_closed():
-            return  # A completed Close leaves the browser closed during cue review.
-        self.input.verify_focus()
-        if step == "data" and self.data_tab and not self.data_tab.is_closed():
-            self.focus_page(self.data_tab)
-        elif self.route == "navigation" and step in ("article", "return"):
-            self.section("#Work" if step == "article" else "#Biography")
-        elif not self.page.is_closed():
-            self.focus_page(self.page)
-
     def run(self, request):
         step = request["step"]
         self.verify_route(step)
@@ -393,7 +424,7 @@ class Walkthrough:
         elif step == "read-section":
             self.section(self.section_fragment)
         elif self.route == "navigation":
-            self.navigation(step)
+            self.navigation(request)
         elif self.route == "download":
             self.download(request)
         else:
@@ -432,7 +463,7 @@ def main():
             elif operation == "run":
                 walkthrough.run(request)
             elif operation == "preview":
-                walkthrough.preview(request["step"])
+                pass  # Keep the live checkpoint while Back reviews narration.
             elif operation == "rehearse":
                 walkthrough.page.bring_to_front()
             elif operation == "cleanup":

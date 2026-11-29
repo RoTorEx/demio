@@ -79,15 +79,18 @@ manifest with explicit --replace. Standalone legacy manifests remain readable.
 Their metadata snapshots and demo membership remain visible when files become
 unavailable. One missing sibling does not invalidate a runnable scenario.
 
-The scaffold creates five browser rehearsals and two native Terminal rehearsals with
-local authoring instructions. These are the [recommended examples and format](docs/scenarios.md#format-for-demos-and-scenarios)
-for demos, selector groups and scenarios. The browser cases use public Wikipedia, Wikidata and IANA pages
-in an isolated Google Chrome profile. Start presents a blank tab. The first
-action types the site's address. The browser cases distinguish article
-scrolling, following a link and waiting for navigation, table-of-contents
-navigation, and working across two tabs. The IANA rehearsal waits for a real
-archive download. Closing a rehearsal clicks the close buttons of its tabs.
-Back after Close previews the cue without opening another window.
+The scaffold creates seven browser rehearsals and two native Terminal rehearsals
+with local authoring instructions. These are the [recommended examples and format](docs/scenarios.md#format-for-demos-and-scenarios)
+for demos, selector groups and scenarios. Browser rehearsals use public pages in
+an isolated Google Chrome profile. Start presents a blank tab and the first
+action types the site's address. Short routes teach search, scrolling, section
+navigation, two-tab navigation and verifying an IANA archive. The two longer
+routes verify an Apollo 11 photograph across Wikimedia and NASA and a Tohoku
+earthquake record across USGS catalog results, ShakeMap and a downloaded CSV.
+An opened tab belongs to the session once Chrome reports its creation. The
+adapter checks the selected owned tab and its expected page before progressing.
+Closing a rehearsal clicks the close buttons of its tabs. Back reviews cues
+at the current live checkpoint, including after Close.
 The generated `AUTHORING.md` maps demo actions to the reference files. The
 shared browser input module owns motion, typing and Chrome focus checks.
 Site adapters own route state, selectors and visible-result verification.
@@ -281,7 +284,7 @@ endpoint, and generic AI-driven application control remain outside this first mi
 - `demio-overlay/Overlay.swift`: controls, movable/resizable speaker notes.
 - `docs/scenarios.md`: scenario structure and manual editing workflow.
 - `docs/contracts/adapter.md`: project-agent integration and protocol.
-- `examples/browser`: live Wikipedia, Wikidata and IANA rehearsals.
+- `examples/browser`: live Wikimedia, IANA, NASA and USGS rehearsals.
 - `examples/mac`: Terminal file rehearsal.
 - `scripts`, `.github/workflows`: packaging, installation, releases.
 

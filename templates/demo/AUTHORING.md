@@ -10,6 +10,8 @@ Start with a rehearsal that matches the action you want to show.
 | Navigate by the contents of an article | `scenarios/alan-turing/scenario.json` |
 | Keep track of two rehearsal tabs and close them | `scenarios/navigation/scenario.json` |
 | Wait for a timer, verify a download and request confirmation | `scenarios/waiting/scenario.json` |
+| Follow a reference through four tabs and verify a cross-site identifier | `scenarios/apollo-provenance/scenario.json` and `shared/apollo.py` |
+| Preserve form state, wait for a map, and verify an export receipt and contents | `scenarios/usgs-tohoku/scenario.json` and `shared/usgs.py` |
 | Type into an owned Mac window and verify the output | `scenarios/mac-file/scenario.json` and `shared/mac_file.py` |
 | Compose Terminal commands, navigation keys and screen checks | `scenarios/terminal-menu/scenario.json` and `shared/terminal_input.py` |
 
@@ -104,8 +106,8 @@ including `cached_input`, `output`, and `basis` of `measured` or `allocated`.
   program handle the session's `stopping` marker to support Stop while busy.
   See `shared/terminal_demo.py` for the ordered action and screen checks.
 - Use `check` for read-only prerequisites, `prepare` for setup, `run` for a
-  step and `cleanup` for owned resources. `preview` shows a completed view
-  without repeating the action. An adapter can return `verify_route: true`
+  step and `cleanup` for owned resources. `preview` keeps the live checkpoint
+  while Back reviews a completed cue. An adapter can return `verify_route: true`
   from `prepare` to check the expected view before Forward. Return a clear
   correction when the user leaves that view. Also return `restore_route: true`
   and implement `restore` when Check route needs to rebuild disposable state

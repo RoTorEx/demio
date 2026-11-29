@@ -46,9 +46,11 @@ established root location; shared/ is the new scaffold convention.
 - Use readiness checks for real dependencies and a timer for a deliberate pause.
   Use Confirm when an actual outcome requires human verification. Make each
   gate state what it is waiting for and keep Forward blocked until it clears.
-  Check route before acting, explain where to return on detours, and make Back
-  safe to use. Stop releases owned temporary resources and preserves declared
-  outputs.
+  Check the expected page or screen before input and the actual result after it.
+  Track tabs by their creation event and verify native selection before input.
+  Check route identifies the required view and can reuse an already opened owned
+  tab. Back reviews the cue at the current checkpoint. Stop releases owned
+  temporary resources and preserves declared outputs.
 - Include setup, exact verification commands, and expected results in the demo
   README. Record development token usage where counters are available. Rehearse
   the full route and the applicable recovery, wait, and Stop states before
@@ -61,8 +63,8 @@ folder remains openable in Finder. These actions never execute the adapter.
 ## Creating a demo with an agent
 
 `demio init ~/.toolbelt/demio/demos/my-demo` creates the whole structure, with
-five live browser rehearsals, a Mac file walkthrough, a Terminal menu
-walkthrough, and their shared adapters.
+five short and two extended browser rehearsals, a Mac file walkthrough, a
+Terminal menu walkthrough, and their shared adapters.
 Give the agent the demo folder with its AGENTS.md and README.md. The generated
 [AUTHORING.md](../templates/demo/AUTHORING.md) maps example files to the actions
 they demonstrate and includes a copyable manifest template and live checks.
@@ -80,7 +82,8 @@ repeated approval. See [the authoring instructions](../templates/demo/AGENTS.md)
 
 Use the bundled rehearsals as templates for new demos, groups and scenarios.
 Each browser route starts with a blank Chrome tab, types the site's address and
-finishes with a click on the tab's close button. All five use public sites.
+finishes with a click on the tab's close button. The browser examples use
+public sites.
 When following a link into a new tab, keep the tab from its creation event.
 Use the shared browser input helper to check Chrome's selected tab, select the
 new tab if needed, and verify the expected page before advancing.
@@ -92,6 +95,8 @@ new tab if needed, and verify the expected page before advancing.
 | [Alan Turing · Jump with the contents](../examples/browser/channel.json) | Use the article's table of contents to reach Career and research. |
 | [Ada Lovelace · Wikipedia and Wikidata](../examples/browser/scenarios/navigation.json) | Open a second tab from a real link, return to Wikipedia and close both tabs. |
 | [IANA download, timer and confirmation](../examples/browser/scenarios/waiting.json) | Open release history, wait through a reading timer, verify the official archive and confirm before continuing. |
+| [Apollo 11 · Aldrin photo to NASA record](../examples/browser/scenarios/apollo-provenance.json) | Verify a photo's identifier across Wikipedia, Wikidata, Commons and NASA with four owned tabs and a presenter confirmation. |
+| [Tohoku earthquake · catalog, ShakeMap and CSV](../examples/browser/scenarios/usgs-tohoku.json) | Run a real USGS catalog query, inspect the ShakeMap and confirm the CSV after checking the exact event and file contents. |
 | [Mac file walkthrough](../examples/mac/scenario.json) | Type `cd`, `touch`, `cat`, `echo` and `cat` in a fresh Terminal window. Leave the sample file containing `Hello Demio :D`. |
 | [Terminal menu walkthrough](../examples/mac/terminal-scenario.json) | Launch a Terminal app, select and open a record with j and o, type a filter, and return to the shell. |
 
@@ -99,6 +104,9 @@ new tab if needed, and verify the expected page before advancing.
 local to each scaffold. Use `demio list` to find their IDs, then select the
 scenario or run `demio run ID`. The Alan Turing source also works as a standalone
 scenario with the stable ID `browser-demo`.
+
+For longer scenarios, follow the [Apollo and USGS rehearsal checks](../examples/browser/README.md#extended-rehearsals)
+to exercise a detour, read-only Back, confirmation and cleanup on a logged-in Mac.
 
 `make smoke-terminal` exercises the generated Terminal menu on a logged-in
 Mac. Terminal needs Accessibility and Automation permissions for live input
