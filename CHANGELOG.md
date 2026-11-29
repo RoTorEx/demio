@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-11-29
+
 - Allow tab selection when Chrome reports an auxiliary accessibility surface
   and check that the pointer still hits the owned browser window.
 - Let Chrome publish its updated tab selection after a tab opens or closes.
