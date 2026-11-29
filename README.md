@@ -133,8 +133,9 @@ data. Once preparation succeeds the presenter shows the distinct first step.
 **Forward** starts that step. **Back**, **Start** and **Forward** stay on the
 first row. The fixed-size state button stays beside **Stop** on the second row.
 The scenario name and a muted ID appear above **Step: Introduction (0 of 6)**
-and the separate **Status:** line. A step that reports measured progress shows
-its percentage as **Working (40%)** while it runs.
+and the separate **Status:** line. The panel shows elapsed time as
+**Working (5 s)**. When the adapter reports progress, the panel shows
+**Working (40% · 5 s)** and briefly reaches **100%** after a successful reply.
 **Info** and **Transcript** wrap and scroll between two horizontal rules as
 the window resizes. Wait tips and confirmation use yellow.
 The panel opens with a 360 × 288 pt content area and 12 pt body text by

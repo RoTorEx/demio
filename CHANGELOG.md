@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- Show measured progress for the current step beside Working in the presenter.
+- Show elapsed step time beside Working in the presenter. When measured
+  progress is available, hold 100% briefly after a successful adapter reply.
 - Restore a clean terminal summary after Stop and keep raw adapter output out
   of the interactive screen.
 - Record presenter errors with scenario and step identity in a private local
