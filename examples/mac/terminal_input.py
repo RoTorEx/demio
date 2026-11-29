@@ -145,21 +145,21 @@ class TerminalWindow:
                 raise RuntimeError(f"Terminal did not show {label}.")
             time.sleep(0.12)
 
-    def input_screen(self, *, idle=False):
-        view = self.require(idle=idle)
+    def input_screen(self, *, idle=False, expected=None, label="the expected Terminal screen"):
+        view = self.require(expected, idle=idle, label=label)
         # Shell hooks may replace the title after launching a program.
         if not view.named:
             self.name_tab()
-            view = self.require(idle=idle)
+            view = self.require(expected, idle=idle, label=label)
         return view
 
-    def command(self, text, *, click=False):
-        view = self.input_screen(idle=True)
+    def command(self, text, *, click=False, expected=None, label="the expected Terminal screen"):
+        view = self.input_screen(idle=True, expected=expected, label=label)
         native_input("terminal", "click" if click else "type", text, view.bounds, self.title,
                      text_length=len(text))
 
-    def type_text(self, text):
-        view = self.input_screen()
+    def type_text(self, text, *, expected=None, label="the expected Terminal screen"):
+        view = self.input_screen(expected=expected, label=label)
         native_input("terminal-text", text, view.bounds, self.title, text_length=len(text))
 
     def press(self, key):

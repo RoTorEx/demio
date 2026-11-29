@@ -305,6 +305,14 @@ fn scaffold(path: &Path) -> Result<()> {
             "alan-turing",
             include_str!("../../examples/browser/channel.json"),
         ),
+        (
+            "apollo-provenance",
+            include_str!("../../examples/browser/scenarios/apollo-provenance.json"),
+        ),
+        (
+            "usgs-tohoku",
+            include_str!("../../examples/browser/scenarios/usgs-tohoku.json"),
+        ),
         ("mac-file", include_str!("../../examples/mac/scenario.json")),
         (
             "terminal-menu",
@@ -348,7 +356,7 @@ fn scaffold(path: &Path) -> Result<()> {
         "id":demo_id,
         "name":"Demio rehearsals",
         "project":"Demio",
-        "description":"Rehearse browser actions, presenter controls, Terminal navigation and a Mac file walkthrough.",
+        "description":"Rehearse short and extended Chrome routes, presenter controls, Terminal navigation and a Mac file walkthrough.",
         "workspace":".",
         "adapter":[".venv/bin/python","-B","-u","shared/web.py"],
         "input":{"typing_speed":1.0,"pointer_speed":1.0,"scroll_speed":1.0},
@@ -366,12 +374,28 @@ fn scaffold(path: &Path) -> Result<()> {
             include_str!("../../templates/demo/AUTHORING.md"),
         ),
         (
+            "requirements.txt",
+            include_str!("../../examples/browser/requirements.txt"),
+        ),
+        (
             "shared/web.py",
             include_str!("../../examples/browser/web.py"),
         ),
         (
             "shared/browser_input.py",
             include_str!("../../examples/browser/browser_input.py"),
+        ),
+        (
+            "shared/apollo.py",
+            include_str!("../../examples/browser/apollo.py"),
+        ),
+        (
+            "shared/apollo_route.py",
+            include_str!("../../examples/browser/apollo_route.py"),
+        ),
+        (
+            "shared/usgs.py",
+            include_str!("../../examples/browser/usgs.py"),
         ),
         (
             "shared/mac_file.py",

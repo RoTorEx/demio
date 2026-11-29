@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Bundle the extended Apollo 11 and USGS Tohoku rehearsals with `demio init`.
+- Apply the same owned-tab, verified-result and cue-review behavior to the short
+  browser and Terminal rehearsals.
 - Show elapsed step time beside Working in the presenter. When measured
   progress is available, hold 100% briefly after a successful adapter reply.
 - Restore a clean terminal summary after Stop and keep raw adapter output out

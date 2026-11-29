@@ -1,0 +1,198 @@
+{
+  "created_at": "2026-11-26T21:49:03.705582+01:00",
+  "development_tokens": {
+    "input": 3591937,
+    "cached_input": 3436830,
+    "output": 105679,
+    "basis": "measured"
+  },
+  "description": "From Wikipedia's Apollo 11 article, follow Wikidata item Q43653 to the Commons gallery, open Aldrin Looks Back at Tranquility Base, and match its ID AS11-40-5948 with NASA's EASEP record. Four tabs, then all are closed.",
+  "id": "Ap11Tq",
+  "intro": "Welcome. We will trace one famous Apollo 11 photograph back to NASA's own record.\n\n<Start opens an empty Chrome tab. Keep the presenter window clear of Chrome's tab strip.>",
+  "name": "Apollo 11 · Aldrin photo to NASA record",
+  "parameters": {
+    "article": "Apollo 11",
+    "author": "Neil A. Armstrong",
+    "end_time": "24 July 1969",
+    "file": "Aldrin_Looks_Back_at_Tranquility_Base_-_GPN-2000-001102.jpg",
+    "gallery": "Apollo 11",
+    "nasa_title": "Astronaut Edwin Aldrin after deployment of EASEP on surface of moon",
+    "photo_id": "AS11-40-5948",
+    "portal": "https://www.wikipedia.org/",
+    "query": "Apollo 11",
+    "section_anchor": "Lunar_surface_operations",
+    "section_label": "Lunar surface operations",
+    "start_time": "16 July 1969",
+    "subject": "Aldrin",
+    "wikidata_item": "Q43653",
+    "screenshots": false
+  },
+  "schema_version": 1,
+  "steps": [
+    {
+      "id": "open-wikipedia",
+      "role": "Presenter",
+      "say": "I type Wikipedia's address into Chrome's address bar.",
+      "title": "Type the Wikipedia address"
+    },
+    {
+      "id": "search-apollo",
+      "role": "Presenter",
+      "say": "I click the search field and type Apollo 11.",
+      "title": "Search for Apollo 11"
+    },
+    {
+      "id": "open-article",
+      "role": "Presenter",
+      "say": "I click the English Apollo 11 suggestion. The article heading confirms it.",
+      "title": "Open the English article"
+    },
+    {
+      "id": "open-section",
+      "role": "Presenter",
+      "say": "In the contents, I click Lunar surface operations.",
+      "title": "Jump to Lunar surface operations"
+    },
+    {
+      "id": "read-section",
+      "role": "Presenter",
+      "say": "I scroll through the section about the time on the Moon.",
+      "title": "Read the landing section"
+    },
+    {
+      "id": "show-wikidata-link",
+      "role": "Presenter",
+      "say": "Under Tools, the article links to its Wikidata item.",
+      "title": "Find the Wikidata item link"
+    },
+    {
+      "id": "open-wikidata",
+      "role": "Presenter",
+      "say": "I open that link in a new tab.",
+      "timeout_seconds": 90,
+      "title": "Open Wikidata in a second tab",
+      "wait": "Wait for the Wikidata item to load."
+    },
+    {
+      "id": "show-item",
+      "role": "Presenter",
+      "say": "This is the Apollo 11 item, Q43653.",
+      "title": "Show item Q43653"
+    },
+    {
+      "id": "show-start-time",
+      "role": "Presenter",
+      "say": "Wikidata records the launch of Apollo 11 on 16 July 1969.",
+      "title": "Check the spacecraft launch date"
+    },
+    {
+      "id": "show-end-time",
+      "role": "Presenter",
+      "say": "The same record dates the spacecraft landing back on Earth to 24 July 1969.",
+      "title": "Check the spacecraft landing date"
+    },
+    {
+      "id": "show-gallery-link",
+      "role": "Presenter",
+      "say": "The item also links to a Commons gallery.",
+      "title": "Find the Commons gallery"
+    },
+    {
+      "id": "open-gallery",
+      "role": "Presenter",
+      "say": "I open the Apollo 11 gallery in a new tab.",
+      "timeout_seconds": 90,
+      "title": "Open the gallery in a third tab",
+      "wait": "Wait for the gallery to load."
+    },
+    {
+      "id": "find-entry",
+      "role": "Presenter",
+      "say": "Here is Aldrin Looks Back at Tranquility Base.",
+      "title": "Find Aldrin's photograph"
+    },
+    {
+      "id": "open-file",
+      "role": "Presenter",
+      "say": "I click through to its Commons file page.",
+      "timeout_seconds": 90,
+      "title": "Open the file page"
+    },
+    {
+      "id": "image-ready",
+      "role": "Presenter",
+      "say": "The full image loads.",
+      "timeout_seconds": 90,
+      "title": "Wait for the image",
+      "wait": "Wait until the photograph is visible."
+    },
+    {
+      "id": "show-summary",
+      "role": "Presenter",
+      "say": "The Summary describes who is in the picture.",
+      "title": "Read the Summary"
+    },
+    {
+      "id": "show-attribution",
+      "role": "Presenter",
+      "say": "Neil Armstrong took it. NASA's photo ID is AS11-40-5948.",
+      "title": "Show author and photo ID"
+    },
+    {
+      "id": "show-source-link",
+      "role": "Presenter",
+      "say": "The Source links to the same ID in NASA's library.",
+      "title": "Find the NASA source"
+    },
+    {
+      "id": "open-nasa",
+      "role": "Presenter",
+      "say": "I open NASA's record in a new tab.",
+      "timeout_seconds": 90,
+      "title": "Open NASA in a fourth tab",
+      "wait": "Wait for NASA's page to open."
+    },
+    {
+      "id": "nasa-ready",
+      "role": "Presenter",
+      "say": "NASA's page shows the photo and its title.",
+      "timeout_seconds": 120,
+      "title": "Wait for NASA's record",
+      "wait": "Wait for the image and title to appear."
+    },
+    {
+      "id": "nasa-record",
+      "role": "Presenter",
+      "say": "NASA's caption mentions the experiments package, EASEP.",
+      "title": "Read NASA's caption"
+    },
+    {
+      "confirm": true,
+      "id": "return-commons",
+      "role": "Presenter",
+      "say": "Back on Commons, the ID matches NASA's record.\n\n<Compare the IDs, then choose Confirm.>",
+      "title": "Compare and confirm",
+      "wait": "Confirm that Commons and NASA show the same AS11-40-5948 record."
+    },
+    {
+      "id": "return-wikipedia",
+      "role": "Presenter",
+      "say": "I return to the first tab, still at Lunar surface operations.",
+      "title": "Return to Wikipedia"
+    },
+    {
+      "id": "close-tabs",
+      "role": "Presenter",
+      "say": "I close each tab with its close button.",
+      "timeout_seconds": 60,
+      "title": "Close the four tabs"
+    }
+  ],
+  "type": "browser",
+  "adapter": [
+    ".venv/bin/python",
+    "-B",
+    "-u",
+    "shared/apollo.py"
+  ]
+}

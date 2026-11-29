@@ -16,6 +16,8 @@ scenario template, names the reference files and lists the live checks.
 | Alan Turing · Jump with the contents | Search for Alan Turing and use the article's table of contents to reach Career and research. |
 | Ada Lovelace · Wikipedia and Wikidata | Open the article, scroll, follow its Wikidata link into a second tab, and return to Wikipedia. |
 | IANA download, timer and confirmation | Click Release History and the published release. Wait through the reading timer, verify the downloaded archive and choose Confirm. Return to the history and close. |
+| Apollo 11 · Aldrin photo to NASA record | Follow the photo from Wikipedia through Wikidata and Commons to NASA. Confirm that Commons and NASA show the same photo ID and close all four owned tabs. |
+| Tohoku earthquake · catalog, ShakeMap and CSV | Submit the USGS query, inspect ShakeMap, verify the downloaded CSV against the official event and confirm it. Close all four owned tabs. |
 | Mac file walkthrough | Type cd and check the directory, then use touch, cat, echo and cat in a fresh Terminal window. The greeting stays in the file. |
 | Terminal menu walkthrough | Launch the menu, move the selection, open a record, type a filter, and return to the shell in an owned Terminal window. |
 
@@ -25,8 +27,8 @@ in System Settings. Keep the presenter window open and place it where it leaves
 the demo app's controls visible. Start opens a blank tab in an isolated profile. The first
 Forward types the site address. The search uses Wikipedia's
 own field and matching suggestion. Keep the rehearsal tabs in their original
-order. If you switch apps or tabs or open a different page, **Back** shows
-earlier cues. Restore the rehearsal view and choose **Check route** to
+order. **Back** shows earlier cues while leaving the live view in place. If
+you switch apps or tabs or open a different page, restore the rehearsal view and choose **Check route** to
 re-enable **Forward**. The Mac route
 defaults to `~/Desktop`.
 It checks the owned Terminal window and tab at step boundaries and before
@@ -61,7 +63,7 @@ From this demo folder:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install playwright==1.63.0
+.venv/bin/python -m pip install -r requirements.txt
 demio validate demo.json
 demio register demo.json
 demio list

@@ -46,7 +46,13 @@ class Demo:
     def __init__(self):
         self.window = TerminalWindow()
 
+    def check(self):
+        if sys.platform != "darwin":
+            raise RuntimeError("The menu walkthrough requires macOS Terminal.")
+        native_input("check")
+
     def prepare(self, session):
+        self.check()
         folder = Path(session)
         launcher = folder / "demio-menu"
         shutil.copyfile(Path(__file__).with_name("terminal_menu.py"), launcher)
@@ -58,13 +64,16 @@ class Demo:
         self.window.require(lambda view: shows(view, expected), label=expected)
 
     def run(self, step):
-        self.verify(step)
-        _, value, expected = STEPS[step]
+        before, value, after = STEPS[step]
+
+        def expected(view):
+            return shows(view, before)
+
         if step == "launch":
-            self.window.command(value, click=True)
+            self.window.command(value, click=True, expected=expected, label=before)
         else:
-            self.window.type_text(value)
-        self.window.wait_for(lambda view: shows(view, expected), expected)
+            self.window.type_text(value, expected=expected, label=before)
+        self.window.wait_for(lambda view: shows(view, after), after)
 
 
 def main():
@@ -75,7 +84,7 @@ def main():
         reply = {"id": request["id"], "event": "done", "ok": True}
         try:
             if operation == "check":
-                native_input("check")
+                demo.check()
             elif operation == "prepare":
                 demo.prepare(request["session_dir"])
                 reply.update(verify_route=True, monitor_route=False)

@@ -6,7 +6,7 @@
   "development_tokens": {"input": 1009257, "cached_input": 999283, "output": 6111, "basis": "allocated"},
   "description": "Type short commands in a fresh Terminal window, create and read a small file, and leave it in the selected folder.",
   "intro": "Welcome. We will go from an empty Terminal prompt to a small greeting saved in the chosen folder.",
-  "adapter": ["python3", "-u", "shared/mac_file.py"],
+  "adapter": ["python3", "-B", "-u", "shared/mac_file.py"],
   "parameters": {"directory": "~/Desktop"},
   "steps": [
     {"id": "cd", "title": "Change to the destination folder", "role": "Presenter", "say": "I focus the Terminal prompt, type cd to go to the destination, and print the working directory. The default destination is the Desktop."},

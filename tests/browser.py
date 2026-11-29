@@ -78,9 +78,11 @@ BrowserType.launch_persistent_context = inspect
             continue
         tokens = document['development_tokens']
         assert tokens['input'] >= tokens['cached_input'] > 0 and tokens['output'] > 0
-        if variant != 'mac-file':
+        if variant not in ('mac-file', 'apollo-provenance', 'usgs-tohoku'):
             cli('doctor', document['id'])
-    cli('run', scenarios['navigation']['id'], '--auto')
+    for variant in ('grace-hopper', 'katherine-johnson', 'alan-turing', 'navigation'):
+        cli('run', scenarios[variant]['id'], '--auto')
+        print(f'Browser scaffold variant verified: {variant}', flush=True)
 
     next_key = b'\x1b[20~'
     for variant in ('waiting', 'event', 'timeout', 'recovery'):
@@ -193,11 +195,17 @@ BrowserType.launch_persistent_context = inspect
                 os.write(master, next_key)
                 _, gate = expect('Awaiting confirmation', download_step)
                 assert gate['primary'] == 'confirm'
-                assert (session / 'tzdata2026f.tar.gz').is_file()
+                archive = session / 'tzdata2026f.tar.gz'
+                original = archive.stat()
                 os.write(master, next_key * 3)
                 expect('Awaiting confirmation', download_step)
                 os.write(master, b'c')
                 expect('Ready', download_step)
+                os.write(master, b'\x1b[18~')
+                expect('Ready', download_step - 1)
+                os.write(master, next_key)
+                expect('Ready', download_step)
+                assert (archive.stat().st_ino, archive.stat().st_mtime_ns) == (original.st_ino, original.st_mtime_ns)
                 # Attach after download verification so the observer does not change its handling.
                 chrome = inspect_browser(session)
                 page = chrome.contexts[0].pages[0]
