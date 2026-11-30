@@ -490,21 +490,46 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPop
         notes.setContentSize(notes.contentMinSize)
         notes.contentView?.layoutSubtreeIfNeeded()
         guard let content = notes.contentView else { exit(12) }
+        guard content.bounds.size == NSSize(width: 320, height: 242) else {
+            fputs("Presenter minimum content size was \(content.bounds.size) instead of 320 × 242.\n", stderr)
+            exit(12)
+        }
+        // AppKit can extend button frames beyond the aligned bounds for bezel padding.
+        func alignedBounds(for control: NSButton) -> NSRect {
+            let aligned = control.alignmentRect(forFrame: control.frame)
+            return control.superview!.convert(aligned, to: content)
+        }
+        let fractions: [CGFloat] = [0.08, 0.5, 0.92]
         for control in buttons {
             let rect = control.convert(control.bounds, to: content)
             guard content.bounds.contains(rect), rect.width > 0, rect.height > 0 else {
                 fputs("Presenter control \(control.title) \(rect) is outside \(content.bounds).\n", stderr)
                 exit(12)
             }
+            let target = alignedBounds(for: control)
+            guard content.bounds.contains(target), target.width > 0, target.height > 0 else {
+                fputs("Presenter target \(control.title) \(target) is outside \(content.bounds).\n", stderr)
+                exit(12)
+            }
+            for x in fractions {
+                for y in fractions {
+                    let point = NSPoint(x: target.minX + x * target.width, y: target.minY + y * target.height)
+                    let hit = content.hitTest(content.convert(point, to: content.superview))
+                    guard hit === control || hit?.isDescendant(of: control) == true else {
+                        fputs("Presenter control \(control.title) missed its aligned hit target at \(point).\n", stderr)
+                        exit(12)
+                    }
+                }
+            }
         }
-        let center = start.convert(start.bounds, to: content)
-        let backRect = back.convert(back.bounds, to: content)
-        let nextRect = next.convert(next.bounds, to: content)
-        let stopRect = stop.convert(stop.bounds, to: content)
-        let stateRect = stateButton.convert(stateButton.bounds, to: content)
+        let center = alignedBounds(for: start)
+        let backRect = alignedBounds(for: back)
+        let nextRect = alignedBounds(for: next)
+        let stopRect = alignedBounds(for: stop)
+        let stateRect = alignedBounds(for: stateButton)
         let rule = separator.convert(separator.bounds, to: content)
-        let gearRect = settingsButton.convert(settingsButton.bounds, to: content)
-        let helpRect = helpButton.convert(helpButton.bounds, to: content)
+        let gearRect = alignedBounds(for: settingsButton)
+        let helpRect = alignedBounds(for: helpButton)
         func textLeft(_ field: NSTextField) -> CGFloat {
             field.convert(NSPoint(x: field.alignmentRectInsets.left, y: 0), to: content).x
         }
