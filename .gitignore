@@ -17,6 +17,4 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
-.vibe/KERNEL_SOURCE
-
 .venv/
