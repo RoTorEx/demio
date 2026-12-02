@@ -305,7 +305,6 @@ source. `make fmt` formats Rust explicitly.
 Release from a clean committed main: `make release`, enter the exact version at
 its prompt, then `make release-push`. The GitHub workflow builds and verifies the
 Apple Silicon bundle before publishing its archive, checksum, and installer.
-The project includes Vibecoding Kernel 1.3.5 under `.vibe/kernel`.
 
 MIT licensed.
 
