@@ -24,7 +24,14 @@ if [ -z "$archive" ]; then
     latest_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/RoTorEx/demio/releases/latest)
     version=${latest_url##*/v}
   fi
-  case "$version" in *[!0-9.]*|'') echo 'Invalid release version' >&2; exit 1 ;; esac
+  python3 - "$version" <<'PYVERSION'
+import re
+import sys
+
+number = r"(?:0|[1-9][0-9]*)"
+if not re.fullmatch(rf"{number}\.{number}\.{number}(?:-(?:alpha|beta|rc)\.{number})?", sys.argv[1]):
+    raise SystemExit("Invalid release version")
+PYVERSION
   file="demio-v${version}-aarch64-apple-darwin.tar.gz"
   base="https://github.com/RoTorEx/demio/releases/download/v${version}"
   curl -fsSL "$base/$file" -o "$stage/$file"

@@ -26,7 +26,8 @@ test:
 	python3 tests/demos.py "$(CARGO_TARGET_DIR)/release/demio"
 	python3 -B -m unittest discover -s examples/browser/tests
 check: lint build test
-	sh -n scripts/install.sh scripts/release-push.sh
+	sh -n scripts/install.sh
+	sh -n scripts/release-push.sh
 	python3 -c 'import ast,pathlib; [ast.parse(p.read_text()) for p in list(pathlib.Path("scripts").glob("*.py"))+list(pathlib.Path("examples").rglob("*.py"))+list(pathlib.Path("tests").glob("*.py"))]'
 run: build
 	"$(CARGO_TARGET_DIR)/release/demio"

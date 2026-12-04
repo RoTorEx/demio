@@ -12,7 +12,7 @@ jobs:
       - name: Verify tag and architecture
         run: |
           test "$(uname -m)" = arm64
-          test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' demio-cli/Cargo.toml)"
+          python3 scripts/release.py --validate-tag "$GITHUB_REF_NAME"
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
       - run: make check
@@ -36,4 +36,39 @@ jobs:
       - name: Publish verified bundle
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release-assets/*.tar.gz release-assets/*.sha256 release-assets/install.sh --verify-tag --title "Demio ${GITHUB_REF_NAME#v}" --generate-notes
+        shell: bash
+        run: |
+          python3 scripts/release.py --validate-tag "$GITHUB_REF_NAME"
+          latest_tag() {
+            local result
+            if result=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>&1); then
+              printf '%s\n' "$result"
+            elif [[ "$result" != *"HTTP 404"* ]]; then
+              printf '%s\n' "$result" >&2
+              return 1
+            fi
+          }
+          expected_latest=$(latest_tag)
+          prerelease=false
+          flags=(--latest)
+          case "$GITHUB_REF_NAME" in
+            *-alpha.*|*-beta.*|*-rc.*)
+              prerelease=true
+              flags=(--prerelease --latest=false)
+              ;;
+            *) expected_latest=$GITHUB_REF_NAME ;;
+          esac
+
+          archive="demio-$GITHUB_REF_NAME-aarch64-apple-darwin.tar.gz"
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" --generate-notes \
+            --title "Demio ${GITHUB_REF_NAME#v}" \
+            "release-assets/$archive" "release-assets/$archive.sha256" release-assets/install.sh
+          test "$(gh release view "$GITHUB_REF_NAME" --json isPrerelease --jq .isPrerelease)" = "$prerelease"
+          diff -u <(printf '%s\n' "$archive" "$archive.sha256" install.sh | sort) \
+            <(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | sort)
+          downloaded=$(mktemp -d)
+          trap 'rm -rf "$downloaded"' EXIT
+          gh release download "$GITHUB_REF_NAME" --dir "$downloaded"
+          (cd "$downloaded" && sha256sum --check "$archive.sha256")
+          cmp release-assets/install.sh "$downloaded/install.sh"
+          test "$(latest_tag)" = "$expected_latest"
