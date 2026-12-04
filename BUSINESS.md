@@ -15,7 +15,9 @@ these boundaries.
 ## Installed home and storage
 
 The source repository owns product code, templates and public examples. The
-installed product home defaults to ~/.toolbelt/demio (DEMIO_HOME overrides it).
+public product home defaults to ~/.demio. Marked custom homes and the existing
+~/.toolbelt/demio installation resolve from the executing binary. DEMIO_HOME
+overrides the detected home for runtime commands and update.
 Its bin directory contains exactly one current CLI/overlay bundle; verified
 updates replace it and preserve data. Old same-root version bundles are removed
 only after successful replacement. A verified default-home installation also
@@ -38,7 +40,8 @@ private `logs/errors.jsonl` records the failure detail together with its scenari
 step and run identity so a presenter can recover the error after closing the
 panel. It uses the same rotation. Installer
 checks cover repeat replacement, migration from version symlinks, rejection of
-corrupt archives and preservation of config/demo/log files. CLI checks exercise
+corrupt archives and invalid settings, and preservation of the previous bundle
+and config/demo/log files on rejection. CLI checks exercise
 isolated home paths and diagnostic records. Project adapters own their separate
 application runtime state; this storage policy does not delete that source data.
 

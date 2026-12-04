@@ -264,9 +264,36 @@ pub fn home() -> Result<PathBuf> {
         .into())
 }
 pub fn product_home() -> Result<PathBuf> {
-    Ok(std::env::var_os("DEMIO_HOME")
-        .map(PathBuf::from)
-        .unwrap_or(home()?.join(".toolbelt/demio")))
+    if let Some(path) = std::env::var_os("DEMIO_HOME").filter(|path| !path.is_empty()) {
+        return Ok(path.into());
+    }
+    let user = home()?;
+    let default = user.join(".demio");
+    let toolbelt = user.join(".toolbelt/demio");
+    let executable = std::env::current_exe()?.canonicalize()?;
+    if let Some(root) = installation_root(&executable) {
+        if root == user.join(".x-cli-demio") {
+            return Ok(toolbelt);
+        }
+        if root == toolbelt
+            || fs::symlink_metadata(root.join(".demio-install")).is_ok_and(|m| m.is_file())
+        {
+            return Ok(root.into());
+        }
+    }
+    Ok(default)
+}
+
+pub fn installation_root(executable: &Path) -> Option<&Path> {
+    let bin = executable.parent()?;
+    let parent = bin.parent()?;
+    if bin.file_name()? == "bin" {
+        Some(parent)
+    } else if parent.file_name()? == "versions" {
+        parent.parent()
+    } else {
+        None
+    }
 }
 pub fn config_path() -> Result<PathBuf> {
     if let Some(path) = std::env::var_os("DEMIO_CONFIG") {

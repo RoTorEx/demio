@@ -12,10 +12,14 @@ version=re.search(r'^version = "([^"]+)"',(project/'demio-cli/Cargo.toml').read_
 archive=Path(sys.argv[1]).resolve()/f'demio-v{version}-aarch64-apple-darwin.tar.gz'
 installer=Path(__file__).resolve().parents[1]/'scripts/install.sh'
 with tempfile.TemporaryDirectory(dir=base) as temporary:
-    root=Path(temporary);install=root/'installed';install.mkdir();config=install/'config.toml';config.write_text('theme = "ocean"\n')
+    root=Path(temporary);install=root/'custom install';install.mkdir();config=install/'config.toml';config.write_text('theme = "ocean"\n')
     env=dict(os.environ,DEMIO_HOME=str(install));env.pop('DEMIO_CONFIG',None)
-    command=['sh',str(installer),'--archive',str(archive),'--install-dir',str(install),'--no-path-update']
+    other=root/'unused installer home';env['DEMIO_INSTALL_DIR']=str(other)
+    command=['sh',str(installer),'--archive',str(archive),'--dir',str(install),'--no-path-update']
     subprocess.run(command,check=True,env=env)
+    assert (install/'.demio-install').is_file() and not other.exists()
+    discovered=dict(env);discovered.pop('DEMIO_HOME')
+    assert str(config) in subprocess.check_output([str(install/'bin/demio'),'config'],text=True,env=discovered,cwd=root)
     version=subprocess.check_output([str(install/'bin/demio'),'--version'],text=True).strip()
     native=subprocess.check_output([str(install/'bin/demio-overlay'),'--version'],text=True).strip()
     assert version.split()[-1]==native.split()[-1]
@@ -37,6 +41,17 @@ with tempfile.TemporaryDirectory(dir=base) as temporary:
     command[command.index('--archive')+1]=str(bad)
     assert subprocess.run(command,env=env,capture_output=True).returncode != 0
     assert (install/'bin/demio').read_bytes()==old and config.read_text()=='theme = "ocean"\n'
+    # A verified candidate must also accept the existing settings before replacing bin.
+    command[command.index('--archive')+1]=str(archive)
+    prior_bundle=install/'bin/prior-bundle';prior_bundle.touch()
+    config.write_text('[malformed\n')
+    failure=subprocess.run(command,env=env,capture_output=True,text=True)
+    assert failure.returncode!=0 and 'Invalid Demio config' in failure.stderr
+    assert prior_bundle.is_file() and (install/'bin/demio').read_bytes()==old
+    assert (install/'bin/demio-overlay').is_file() and config.read_text()=='[malformed\n'
+    assert demo.read_text()=='{"id":"stable"}' and log.read_text()=='keep'
+    assert subprocess.check_output([str(install/'bin/demio'),'-V'],text=True).strip()==version
+    prior_bundle.unlink();config.write_text('theme = "ocean"\n')
     # Default home imports legacy preferences once and rewrites PATH once.
     home=root/'home';legacy=home/'.config/demio';legacy.mkdir(parents=True)
     (legacy/'config.toml').write_text('theme = "forest"\n')
@@ -53,7 +68,7 @@ with tempfile.TemporaryDirectory(dir=base) as temporary:
     subprocess.run(default_command,check=True,env=default_env)
     assert not (retired/'bin').exists() and not (retired/'versions').exists()
     assert (retired/'user-state.txt').read_text()=='preserve'
-    managed=home/'.toolbelt/demio'
+    managed=home/'.demio'
     assert 'theme = "forest"' in (managed/'config.toml').read_text()
     assert not (managed/'speaker-notes.json').exists()
     import json
@@ -77,7 +92,7 @@ with tempfile.TemporaryDirectory(dir=base) as temporary:
     (alias_home/'.x-cli-demio').symlink_to(alias_home/'.x-product-demio')
     alias_env=dict(default_env,HOME=str(alias_home))
     for _ in range(2):
-        subprocess.run(default_command+['--no-path-update'],check=True,env=alias_env)
+        subprocess.run(default_command+['--dir',str(alias_managed),'--no-path-update'],check=True,env=alias_env)
         for executable in ('demio','demio-overlay'):
             assert subprocess.check_output([str(alias_managed/'bin'/executable),'--version'],text=True).strip().split()[-1]==version.split()[-1]
         assert (alias_managed/'config.toml').read_text()=='theme = "ocean"\n'
@@ -87,8 +102,15 @@ with tempfile.TemporaryDirectory(dir=base) as temporary:
     # Exercise update destination inference without fetching a release.
     legacy_bin=home/'.x-cli-demio/bin';shutil.copytree(managed/'bin',legacy_bin)
     stub='#!/bin/sh\nprintf "%s\\n" "$@" > "$(dirname "$0")/update-arguments"\n'
-    for folder,expected in [(managed/'bin',["--install-dir",str(managed),"--no-path-update"]),(legacy_bin,["--install-dir",str(managed)])]:
+    for folder,expected in [(managed/'bin',["--install-dir",str(managed),"--no-path-update"]),(legacy_bin,["--install-dir",str(home/'.toolbelt/demio')])]:
         (folder/'demio-install.sh').write_text(stub)
         subprocess.run([str(folder/'demio'),'update'],check=True,env=default_env)
         assert (folder/'update-arguments').read_text().splitlines()==expected
+    (install/'bin/demio-install.sh').write_text(stub)
+    subprocess.run([str(install/'bin/demio'),'update'],check=True,env=discovered,cwd=root)
+    assert (install/'bin/update-arguments').read_text().splitlines()==['--install-dir',str(install),'--no-path-update']
+    override=root/'explicit runtime home'
+    subprocess.run([str(install/'bin/demio'),'update'],check=True,env=dict(discovered,DEMIO_HOME=str(override)),cwd=root)
+    assert (install/'bin/update-arguments').read_text().splitlines()==['--install-dir',str(override),'--no-path-update']
+    assert config.read_text()=='theme = "ocean"\n' and not other.exists()
 print('Installer: native versions, checksum rejection, previous installation and config preservation passed.')

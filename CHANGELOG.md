@@ -6,6 +6,8 @@
 
 - Publish only the approved release refs and verify the resulting GitHub release channel and bundle.
 - Prepare stable or prerelease metadata before running the release checks.
+- Keep the working CLI and overlay installed when a new bundle rejects existing settings.
+- Resolve configuration and updates from the same marked installation home.
 
 ## [0.2.3] - 2026-11-29
 

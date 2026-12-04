@@ -1,16 +1,19 @@
 #!/bin/sh
 set -eu
 # All writes are staged until archive entries and both native versions pass.
-install_root=${DEMIO_INSTALL_DIR:-${DEMIO_HOME:-"$HOME/.toolbelt/demio"}}
+install_root=${DEMIO_INSTALL_DIR:-"$HOME/.demio"}
 archive=
 version=
 path_update=1
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --install-dir) install_root=$2; shift 2 ;;
-    --archive) archive=$2; shift 2 ;;
-    --version) version=$2; shift 2 ;;
+    --dir|--install-dir) install_root=${2:?missing install root}; shift 2 ;;
+    --archive) archive=${2:?missing archive}; shift 2 ;;
+    --version) version=${2:?missing version}; shift 2 ;;
     --no-path-update) path_update=0; shift ;;
+    -h|--help)
+      printf '%s\n' 'Usage: install.sh [--dir PATH] [--version VERSION | --archive PATH] [--no-path-update]'
+      exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -60,75 +63,112 @@ for program in ('demio', 'demio-overlay'):
     if subprocess.check_output([str(binary),'--version'], text=True).strip() != f'{program} {version}':
         raise SystemExit('Native version mismatch')
 PY
-# Keep one current bundle. A failed swap restores the previous bin directory.
-# Data directories are outside bin and are never replaced by an update.
+# Validate both consumers with disposable copies of settings before switching bin.
 installed_version=$(cat "$stage/bundle/VERSION")
 python3 - "$stage/bundle" "$install_root" <<'PYINSTALL'
-import os, pathlib, shutil, subprocess, sys, tempfile
+import fcntl, os, pathlib, shutil, subprocess, sys, tempfile
 source, root = map(pathlib.Path, sys.argv[1:])
 root.mkdir(parents=True, exist_ok=True)
-with tempfile.TemporaryDirectory(prefix='.install-', dir=root) as temporary:
+user_home = pathlib.Path.home()
+conventional = root in (user_home/'.demio', user_home/'.toolbelt/demio')
+legacy = pathlib.Path(os.environ.get('XDG_CONFIG_HOME', user_home/'.config'))/'demio'
+config, notes = root/'config.toml', root/'speaker-notes.json'
+marker = root/'.demio-install'
+
+def has_entry(path):
+    return path.exists() or path.is_symlink()
+
+with (root/'.demio-install.lock').open('a') as lock, \
+        tempfile.TemporaryDirectory(prefix='.install-', dir=root) as temporary:
+    fcntl.flock(lock, fcntl.LOCK_EX)
     temporary = pathlib.Path(temporary)
     candidate, previous = temporary/'bin', temporary/'previous'
     shutil.copytree(source, candidate)
+    if marker.is_symlink() or (marker.exists() and not marker.is_file()):
+        raise SystemExit('Install marker must be a regular file')
+
+    settings = temporary/'settings'
+    settings.mkdir()
+    staged_config, staged_notes = settings/config.name, settings/notes.name
+    original_config = config.read_bytes() if config.exists() else None
+    original_notes = notes.read_bytes() if notes.exists() else None
+    for path in (config, notes):
+        stored = legacy/path.name if conventional and not has_entry(path) else path
+        if has_entry(stored):
+            shutil.copy2(stored, settings/path.name)
+    if not staged_config.exists():
+        staged_config.write_text('theme = "calm"\n\n[channels]\n')
+        staged_config.chmod(0o600)
+    staged_env = dict(os.environ, DEMIO_HOME=str(settings), DEMIO_CONFIG=str(staged_config))
+    for command in ('--overlay-settings', 'config'):
+        subprocess.run([str(candidate/'demio'), command], env=staged_env, check=True,
+                       stdout=subprocess.DEVNULL)
+
+    if original_config != (config.read_bytes() if config.exists() else None):
+        raise SystemExit('Configuration changed during verification. Retry the install.')
+    if original_notes != (notes.read_bytes() if notes.exists() else None):
+        raise SystemExit('Legacy preferences changed during verification. Retry the install.')
+    for directory in ('demos', 'logs'):
+        (root/directory).mkdir(exist_ok=True)
+
+    staged_marker = temporary/marker.name
+    needs_marker = not marker.exists()
+    if needs_marker:
+        staged_marker.touch()
     current = root/'bin'
-    had_current = current.exists() or current.is_symlink()
-    if had_current:
-        os.replace(current, previous)
     try:
+        if has_entry(current):
+            os.replace(current, previous)
         os.replace(candidate, current)
+        if needs_marker:
+            os.replace(staged_marker, marker)
+        if staged_config.read_bytes() != original_config:
+            os.replace(staged_config, config)
     except BaseException:
-        if had_current:
+        if not candidate.exists():
+            os.replace(current, candidate)
+        if has_entry(previous):
             os.replace(previous, current)
+        if needs_marker and not staged_marker.exists():
+            marker.unlink()
         raise
-# Old Demio installers stored only application bundles here. Remove that
-# legacy layout after the new bundle is in place, never user data directories.
-versions = root/'versions'
-if versions.is_dir() and not versions.is_symlink():
-    bundles = list(versions.iterdir())
+
+    # Cleanup follows the successful switch and never removes user data.
     allowed = {'demio', 'demio-overlay', 'demio-install.sh', 'VERSION', 'LICENSE'}
-    if all(p.is_dir() and not p.is_symlink() and {c.name for c in p.iterdir()} == allowed for p in bundles):
-        shutil.rmtree(versions)
-(root/'demos').mkdir(exist_ok=True)
-(root/'logs').mkdir(exist_ok=True)
-# Import legacy preferences once, preserving the originals and custom configs.
-if root == pathlib.Path.home()/'.toolbelt/demio':
-    legacy = pathlib.Path(os.environ.get('XDG_CONFIG_HOME', pathlib.Path.home()/'.config'))/'demio'
-    for name in ('config.toml', 'speaker-notes.json'):
-        if not (root/name).exists() and (legacy/name).is_file():
-            shutil.copy2(legacy/name, root/name)
-if not (root/'config.toml').exists():
-    (root/'config.toml').write_text('theme = "calm"\n\n[channels]\n')
-# The CLI owns TOML parsing and the one-time speaker preferences migration.
-subprocess.run([str(root/'bin/demio'), '--overlay-settings'],
-               env=dict(os.environ, DEMIO_CONFIG=str(root/'config.toml')),
-               stdout=subprocess.DEVNULL, check=True)
-# The old default home is retired only after the replacement works. Preserve
-# any user state there; delete only recognizable executable bundles and links.
-if root == pathlib.Path.home()/'.toolbelt/demio':
-    legacy_root = pathlib.Path.home()/'.x-cli-demio'
-    legacy_versions = legacy_root/'versions'
-    allowed = {'demio', 'demio-overlay', 'demio-install.sh', 'VERSION', 'LICENSE'}
+
     def owned_bundle(path):
         return (path.is_dir() and not path.is_symlink()
                 and {p.name for p in path.iterdir()} == allowed
                 and all(p.is_file() and not p.is_symlink() for p in path.iterdir()))
-    bundles = list(legacy_versions.iterdir()) if legacy_versions.is_dir() and not legacy_versions.is_symlink() else []
-    if legacy_root.resolve() != root.resolve() and all(owned_bundle(path) for path in bundles):
-        legacy_bin = legacy_root/'bin'
-        if legacy_bin.is_symlink() and legacy_bin.resolve() in bundles:
-            legacy_bin.unlink()
-        elif owned_bundle(legacy_bin):
-            shutil.rmtree(legacy_bin)
-        if legacy_versions.is_dir() and not legacy_versions.is_symlink():
-            shutil.rmtree(legacy_versions)
-        try:
-            legacy_root.rmdir()
-        except OSError:
-            pass
+
+    try:
+        if (original_notes is not None and not staged_notes.exists()
+                and notes.exists() and notes.read_bytes() == original_notes):
+            notes.unlink()
+        elif original_notes is None and staged_notes.exists():
+            os.replace(staged_notes, notes)
+        versions = root/'versions'
+        if versions.is_dir() and not versions.is_symlink() and all(map(owned_bundle, versions.iterdir())):
+            shutil.rmtree(versions)
+        legacy_root = user_home/'.x-cli-demio'
+        if conventional and legacy_root.resolve() != root.resolve() and not legacy_root.is_symlink():
+            versions = legacy_root/'versions'
+            bundles = list(versions.iterdir()) if versions.is_dir() and not versions.is_symlink() else []
+            if all(map(owned_bundle, bundles)):
+                legacy_bin = legacy_root/'bin'
+                if legacy_bin.is_symlink() and legacy_bin.resolve() in bundles:
+                    legacy_bin.unlink()
+                elif owned_bundle(legacy_bin):
+                    shutil.rmtree(legacy_bin)
+                if versions.is_dir() and not versions.is_symlink():
+                    shutil.rmtree(versions)
+                if legacy_root.is_dir() and not any(legacy_root.iterdir()):
+                    legacy_root.rmdir()
+    except OSError as error:
+        print(f'Installed Demio. Legacy cleanup postponed: {error}', file=sys.stderr)
 PYINSTALL
 if [ "$path_update" = 1 ]; then
-  python3 - "$install_root/bin" "$HOME/.zshrc" <<'PY'
+  python3 - "$install_root/bin" "$HOME/.zshrc" <<'PY' || printf '%s\n' 'Demio is installed. Add its bin directory to PATH manually.' >&2
 import pathlib, shlex,sys
 profile=pathlib.Path(sys.argv[2]); line='export PATH='+shlex.quote(sys.argv[1])+':"$PATH"'
 text=profile.read_text() if profile.exists() else ''

@@ -189,31 +189,21 @@ fn application(args: &[String], command: &str) -> Result<()> {
         }
         "init" => scaffold(Path::new(argument(args, 1, "demio init DIRECTORY")?))?,
         "update" => {
-            let script = std::env::current_exe()?
+            let executable = std::env::current_exe()?.canonicalize()?;
+            let script = executable
                 .parent()
                 .context("Executable parent unavailable")?
                 .join("demio-install.sh");
             if !script.is_file() {
                 bail!("Installer missing; reinstall from the release installer");
             }
-            let native_dir = script.parent().context("Install directory unavailable")?;
-            let parent = native_dir.parent().context("Install root unavailable")?;
-            let prefix = if parent.file_name().is_some_and(|name| name == "versions") {
-                parent.parent().context("Install root unavailable")?
-            } else {
-                parent
-            };
-            let legacy = prefix == registry::home()?.join(".x-cli-demio");
-            let destination = if legacy {
-                registry::product_home()?
-            } else {
-                prefix.to_path_buf()
-            };
+            let legacy_root = registry::home()?.join(".x-cli-demio");
+            let legacy = registry::installation_root(&executable) == Some(legacy_root.as_path());
             let mut installer = Command::new("sh");
             installer
-                .arg(script.clone())
+                .arg(script)
                 .arg("--install-dir")
-                .arg(destination);
+                .arg(registry::product_home()?);
             if !legacy {
                 installer.arg("--no-path-update");
             }

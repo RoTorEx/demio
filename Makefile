@@ -1,5 +1,6 @@
 .DEFAULT_GOAL := build
 CARGO_TARGET_DIR ?= $(HOME)/construction_side/demio/target
+INSTALL_DIR ?= $(HOME)/.toolbelt/demio
 export CARGO_TARGET_DIR
 
 .PHONY: build-cli build-overlay
@@ -36,7 +37,7 @@ package: build
 smoke-install: package
 	python3 tests/install.py "$(CARGO_TARGET_DIR)/../dist"
 install-local: package
-	sh scripts/install.sh --archive "$(CARGO_TARGET_DIR)/../dist/demio-v$$(sed -n 's/^version = "\(.*\)"/\1/p' demio-cli/Cargo.toml)-aarch64-apple-darwin.tar.gz"
+	sh scripts/install.sh --dir "$(INSTALL_DIR)" --archive "$(CARGO_TARGET_DIR)/../dist/demio-v$$(sed -n 's/^version = "\(.*\)"/\1/p' demio-cli/Cargo.toml)-aarch64-apple-darwin.tar.gz"
 release:
 	python3 scripts/release.py
 release-push:
