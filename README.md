@@ -302,9 +302,11 @@ Builds, packages, and checks use `~/construction_side/demio/`; override
 native compilation, actual CLI behavior, and script syntax without rewriting
 source. `make fmt` formats Rust explicitly.
 
-Release from a clean committed main: `make release`, enter the exact version at
-its prompt, then `make release-push`. The GitHub workflow builds and verifies the
-Apple Silicon bundle before publishing its archive, checksum, and installer.
+Prepare a release from clean, synchronized main with `make release VERSION=0.3.0`
+or enter the version at the `make release` prompt. Use `X.Y.Z`, `X.Y.Z-alpha.N`,
+`X.Y.Z-beta.N` or `X.Y.Z-rc.N`. Review the release commit and annotated tag
+before running `make release-push`. The GitHub workflow publishes and verifies
+the Apple Silicon bundle and preserves the stable channel for prereleases.
 
 MIT licensed.
 

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Publish only the approved release refs and verify the resulting GitHub release channel and bundle.
+- Prepare stable or prerelease metadata before running the release checks.
+
 ## [0.2.3] - 2026-11-29
 
 - Allow tab selection when Chrome reports an auxiliary accessibility surface
