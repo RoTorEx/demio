@@ -37,15 +37,19 @@ rm /tmp/demio-install.sh
 demio --version
 ```
 
-Installation uses `~/.toolbelt/demio/bin` and adds it to `.zshrc` once. Open a
-new terminal after installation. `demio update` verifies the archive checksum
-and both native versions, then replaces the current bundle. There is one
-installed version; updates preserve configuration, demos and logs. Stop active
-demos before updating. Custom installations use `--install-dir PATH` and set
-`DEMIO_HOME=PATH` when launching.
+The installer selects `--dir PATH`, then `DEMIO_INSTALL_DIR`, then `~/.demio`.
+On a Mac using Toolbelt, pass `--dir "$HOME/.toolbelt/demio"` to keep the existing
+installation. The installer adds the selected `bin` to `.zshrc` once unless
+`--no-path-update` is set. Open a new terminal after a PATH change.
+
+`demio update` uses the resolved runtime home. It verifies the archive checksum,
+both native versions and the existing settings before replacing the bundle.
+Updates preserve configuration, demos and logs. Stop active demos before
+updating. For an explicit prerelease install, pass `--version X.Y.Z-rc.N`
+or its alpha or beta equivalent.
 
 ```text
-~/.toolbelt/demio/
+~/.demio/
   config.toml           # Global theme and scenario registry
   bin/                  # Current demio + demio-overlay bundle only
   demos/
@@ -267,11 +271,11 @@ Like the neighboring personal CLIs, Demio provides `help`, `version`, `update`,
 forest, sunset, ocean, midnight. Themes affect the terminal; the native window
 keeps the neutral glass appearance.
 
-Config: `$DEMIO_CONFIG`, otherwise `$DEMIO_HOME/config.toml`, defaulting to
-`~/.toolbelt/demio/config.toml`. The registry and theme live at the top level;
-each demo's configuration remains in its own demo.json. DEMIO_HOME overrides the
-product home for isolated/custom installations. Explicit DEMIO_CONFIG selects the same file
-for the CLI and native presenter preferences. XDG config/state defaults are no longer used.
+The runtime uses a nonempty `DEMIO_HOME` override, then the running executable's
+marked install root or legacy Toolbelt root, then `~/.demio`. The resolved
+home owns `config.toml`, unless `DEMIO_CONFIG` selects a different path for
+the CLI and native presenter. The registry and theme live at the top level.
+Each demo owns its own demo.json.
 
 `logs/demio.jsonl` records timestamps, process/scenario IDs, completed step count,
 view and status. It excludes narration, parameters and adapter payloads. At 1 MiB
