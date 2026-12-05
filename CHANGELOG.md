@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-05
+
 ### Changed
 
 - Use `--help` for root and command help and `-v` / `--verbose` for installation diagnostics on stderr.
