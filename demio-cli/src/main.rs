@@ -18,26 +18,62 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-const HELP: &str = "Demio — one remote for project demos\n\nUsage: demio [COMMAND]\n\n  list [--json]                 List demos/scenarios and creation times\n  register FILE [--replace]      Register a demo or scenario manifest\n  unregister ID                 Remove registry entry, preserve project files\n  validate FILE                 Validate demo/scenario without executing code\n  doctor ID                     Ask adapter for a read-only readiness check\n  run ID [--no-overlay] [--auto|--dry-run]  Run by exact scenario ID\n                                --dry-run: narration only, nothing executed\n  init DIRECTORY                Scaffold a demo, scenarios and instructions\n  setup-config                  Create missing configuration\n  config                        Print configuration and path\n  themes                        List themes\n  theme NAME                    Set terminal theme\n  update                        Install latest verified release\n  help / --help                 Show this help\n  version / --version           Show version\n\nWithout a command: select a scenario interactively (list outside a terminal);\nEnter opens the presenter and d opens a rehearsal.\ns  Start scenario    F9  Next    F7  Previous view\nc  Confirm completion    q / Ctrl+C  Stop\n";
+const HELP: &str = "Demio — one remote for project demos\n\nUsage: demio [OPTIONS] [COMMAND]\n\n  list [--json]                 List demos/scenarios and creation times\n  register FILE [--replace]      Register a demo or scenario manifest\n  unregister ID                 Remove registry entry, preserve project files\n  validate FILE                 Validate demo/scenario without executing code\n  doctor ID                     Ask adapter for a read-only readiness check\n  run ID [--no-overlay] [--auto|--dry-run]  Run by exact scenario ID\n                                --dry-run: narration only, nothing executed\n  init DIRECTORY                Scaffold a demo, scenarios and instructions\n  setup-config                  Create missing configuration\n  config                        Print configuration and path\n  themes                        List themes\n  theme NAME                    Set terminal theme\n  update                        Install latest verified release\n  help / --help                 Show this help\n  version / -V / --version      Show version\n  -v / --verbose                Show diagnostic details on stderr\n\nWithout a command: select a scenario interactively (list outside a terminal);\nEnter opens the presenter and d opens a rehearsal.\ns  Start scenario    F9  Next    F7  Previous view\nc  Confirm completion    q / Ctrl+C  Stop\n";
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut first = 0;
+    for arg in &mut args {
+        if arg == "--verbose" {
+            first += 1;
+        } else if let Some(flags) = arg.strip_prefix('-')
+            && !flags.is_empty()
+            && flags.bytes().all(|flag| matches!(flag, b'v' | b'V'))
+        {
+            if flags.contains('V') {
+                *arg = "-V".to_string();
+                break;
+            }
+            first += 1;
+        } else {
+            break;
+        }
+    }
+    let verbose = first > 0;
+    let args = &args[first..];
     let command = args.first().map(String::as_str).unwrap_or("");
-    let result = match command {
-        "help" | "--help" | "-h" => {
+    let first_operand = args.get(1).map(String::as_str);
+    let result = match (command, first_operand) {
+        ("-h", _) | (_, Some("-h")) => {
+            Err(anyhow::anyhow!("unknown option: -h. Run demio --help."))
+        }
+        ("help" | "--help", _) => {
             print!("{HELP}");
             Ok(())
         }
-        "version" | "--version" | "-V" => {
+        ("version" | "--version" | "-V", _) => {
             println!("demio {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        "--overlay-settings" => overlay::command(&args[1..]),
+        (command, Some("--help")) => {
+            if let Some(help) = command_help(command) {
+                println!("Usage: demio {help}");
+                Ok(())
+            } else {
+                Err(anyhow::anyhow!(
+                    "Unknown command: {command}. Run demio --help."
+                ))
+            }
+        }
+        ("--overlay-settings", _) => overlay::command(&args[1..]),
         _ => {
             if let Ok(home) = registry::product_home() {
+                if verbose {
+                    stderr_message(&format!("Demio home: {}", home.display()));
+                }
                 usage::init("demio", home.join("logs/demio.jsonl"));
             }
             let op = usage::Operation::start("command");
-            let result = application(&args, command);
+            let result = application(args, command);
             op.finish(
                 if result.is_ok() { "success" } else { "error" },
                 serde_json::json!({}),
@@ -49,6 +85,12 @@ fn main() {
         stderr_message(&format!("Error: {error:#}"));
         std::process::exit(1);
     }
+}
+
+fn command_help(command: &str) -> Option<&'static str> {
+    HELP.lines()
+        .filter_map(|line| line.strip_prefix("  "))
+        .find(|line| line.split_whitespace().next() == Some(command))
 }
 
 pub(crate) fn stderr_message(message: &str) {
@@ -212,7 +254,7 @@ fn application(args: &[String], command: &str) -> Result<()> {
                 bail!("Update failed; previous executable was preserved until verification");
             }
         }
-        _ => bail!("Unknown command: {command}. Run demio help."),
+        _ => bail!("Unknown command: {command}. Run demio --help."),
     }
     Ok(())
 }
