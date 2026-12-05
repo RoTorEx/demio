@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Use `--help` for root and command help and `-v` / `--verbose` for installation diagnostics on stderr.
+
 ### Fixed
 
 - Publish only the approved release refs and verify the resulting GitHub release channel and bundle.
