@@ -72,3 +72,4 @@ jobs:
           (cd "$downloaded" && sha256sum --check "$archive.sha256")
           cmp release-assets/install.sh "$downloaded/install.sh"
           test "$(latest_tag)" = "$expected_latest"
+
