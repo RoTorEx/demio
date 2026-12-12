@@ -309,3 +309,11 @@ must not be presented as broader business success.
 ## Portable demo delivery
 
 When sharing a demo, the usable result includes declared dependencies, supported destination setup, non-secret fixture/runtime requirements, interactive account access and verification after relocation. Source-machine doctor success is not portability evidence. The [delivery contract](docs/portability.md) defines the boundary; project-specific data/bootstrap remain owned by the adapter/application, not inferred by the sequencing engine.
+
+## Local agent access
+
+The stdio server exposes a bounded registry listing and validation by registered
+ID. Listing uses registry metadata. Validation uses the same resolution as a
+run, stopping before adapter launch. Metadata is untrusted display text.
+Keep paths, parameters, adapter commands and narration out of responses and
+errors. Discovery must leave configuration, usage history and windows untouched.

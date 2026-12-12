@@ -1,5 +1,6 @@
 mod demo;
 mod input;
+mod mcp;
 mod overlay;
 mod protocol;
 mod registry;
@@ -18,7 +19,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-const HELP: &str = "Demio — one remote for project demos\n\nUsage: demio [OPTIONS] [COMMAND]\n\n  list [--json]                 List demos/scenarios and creation times\n  register FILE [--replace]      Register a demo or scenario manifest\n  unregister ID                 Remove registry entry, preserve project files\n  validate FILE                 Validate demo/scenario without executing code\n  doctor ID                     Ask adapter for a read-only readiness check\n  run ID [--no-overlay] [--auto|--dry-run]  Run by exact scenario ID\n                                --dry-run: narration only, nothing executed\n  init DIRECTORY                Scaffold a demo, scenarios and instructions\n  setup-config                  Create missing configuration\n  config                        Print configuration and path\n  themes                        List themes\n  theme NAME                    Set terminal theme\n  update                        Install latest verified release\n  help / --help                 Show this help\n  version / -V / --version      Show version\n  -v / --verbose                Show diagnostic details on stderr\n\nWithout a command: select a scenario interactively (list outside a terminal);\nEnter opens the presenter and d opens a rehearsal.\ns  Start scenario    F9  Next    F7  Previous view\nc  Confirm completion    q / Ctrl+C  Stop\n";
+const HELP: &str = "Demio — one remote for project demos\n\nUsage: demio [OPTIONS] [COMMAND]\n\n  mcp                           Serve read-only scenario tools over stdio\n  list [--json]                 List demos/scenarios and creation times\n  register FILE [--replace]      Register a demo or scenario manifest\n  unregister ID                 Remove registry entry, preserve project files\n  validate FILE                 Validate demo/scenario without executing code\n  doctor ID                     Ask adapter for a read-only readiness check\n  run ID [--no-overlay] [--auto|--dry-run]  Run by exact scenario ID\n                                --dry-run: narration only, nothing executed\n  init DIRECTORY                Scaffold a demo, scenarios and instructions\n  setup-config                  Create missing configuration\n  config                        Print configuration and path\n  themes                        List themes\n  theme NAME                    Set terminal theme\n  update                        Install latest verified release\n  help / --help                 Show this help\n  version / -V / --version      Show version\n  -v / --verbose                Show diagnostic details on stderr\n\nWithout a command: select a scenario interactively (list outside a terminal);\nEnter opens the presenter and d opens a rehearsal.\ns  Start scenario    F9  Next    F7  Previous view\nc  Confirm completion    q / Ctrl+C  Stop\n";
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut first = 0;
@@ -64,6 +65,8 @@ fn main() {
                 ))
             }
         }
+        ("mcp", None) => mcp::serve(io::stdin().lock(), io::stdout().lock()),
+        ("mcp", _) => Err(anyhow::anyhow!("Usage: demio mcp")),
         ("--overlay-settings", _) => overlay::command(&args[1..]),
         _ => {
             if let Ok(home) = registry::product_home() {

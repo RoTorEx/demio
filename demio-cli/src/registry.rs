@@ -364,6 +364,10 @@ impl Listing {
 impl Config {
     pub fn load() -> Result<Self> {
         crate::overlay::migrate()?;
+        Self::read_only()
+    }
+    /// Read the current registry without migrating settings or logging usage.
+    pub fn read_only() -> Result<Self> {
         let path = config_path()?;
         let result: Self = if path.exists() {
             toml::from_str(&fs::read_to_string(path)?).context("Invalid Demio config")?

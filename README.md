@@ -25,6 +25,22 @@ owns sequencing, timeouts, controls, and speaker notes.
 
 The presenter speaks. Demio does not synthesize speech.
 
+## Read-only agent tools
+
+Use the installed executable as a local stdio server with the single argument
+`mcp`. Register it only for clients allowed to see the registered scenario
+names and IDs. A client can forward responses to its model provider.
+
+- `demio_list` returns up to 25 registered IDs and short names per page.
+  Pass the returned `next_offset` as `offset` to continue.
+- `demio_validate` takes one registered `id`. It checks the current manifest,
+  ID and workspace and returns the step count. Use `demio validate FILE`
+  locally for unregistered files or detailed diagnostics.
+
+Both tools reload the registry on demand. They never start an adapter, change
+the registry, open a window or run a rehearsal. A valid manifest alone cannot
+confirm that an adapter is ready for a live demo.
+
 ## Install
 
 The first release supports **macOS 14+ on Apple Silicon**. Python 3 is needed by
