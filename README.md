@@ -1,29 +1,24 @@
 # Demio
 
-Demio is a product with two components: **demio-cli** (Rust; public command
-`demio`) and **demio-overlay** (Swift/AppKit; the native presenter window).
-The checkout belongs under `personal/projects/dev-tools/demio`, with a shared version,
-package, and release workflow for both components.
+Demio lets you present a live software demo at your own pace. Advance through
+a scenario with keyboard controls while a native macOS window shows your
+speaker notes. A project adapter performs each action when you advance.
 
-```text
-demio/
-  Cargo.toml
-  demio-cli/
-    Cargo.toml
-    src/
-  demio-overlay/
-    Overlay.swift
-  templates/
-  examples/
-  scripts/
-  tests/
+## Try a scenario
+
+On Apple Silicon with macOS 14+, stable Rust and Xcode command line tools,
+build the CLI and presenter, then validate the bundled scenario.
+
+```sh
+git clone https://github.com/RoTorEx/demio.git
+cd demio
+make build
+"${CARGO_TARGET_DIR:-$HOME/construction_side/demio/target}/release/demio" validate examples/mac/scenario.json
 ```
 
-One Rust CLI remote for project demos. Register a workflow, choose its stable ID,
-and advance at your speaking pace. Project adapters drive the application; Demio
-owns sequencing, timeouts, controls, and speaker notes.
-
-The presenter speaks. Demio does not synthesize speech.
+Validation checks the scenario without running its adapter. For a packaged
+build, see [Install](#install). See [Rehearsals](#rehearsals) to practise
+with the presenter and [Development](#development) to run the test suite.
 
 ## Read-only agent tools
 
@@ -338,3 +333,7 @@ rotation and interpretation limits.
 ## Sharing a demo
 
 Use the [portable delivery contract](docs/portability.md) before handing a demo to another machine. Copying manifests/adapters and passing doctor on the sender does not establish a reproducible destination setup.
+
+## License
+
+[MIT](LICENSE)
